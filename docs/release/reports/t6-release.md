@@ -1,7 +1,7 @@
 # t6 正式发布报告（runbook 章节 0 / C1–C5）
 
 - 任务：t6；执行成员：exec-a；attempt_id：`89a60be2-d90c-4eda-8b90-049734faf764`（attempt 1 `f925eeca-426e-499d-a804-121aa16e3707` 在中途被中止后重新分配；C1/C2 的实际动作已由 attempt 1 落地并保留，未回滚、未重做、未新建分支）
-- 时间：本地 2026-12-01 14:06–14:22 CST / UTC 2026-12-01T06:06Z–06:22Z
+- 时间：本地 2026-12-01 14:06–14:26 CST / UTC 2026-12-01T06:06Z–06:26Z
 - 工具：git 2.54.0 (Apple Git-157)；gh（pawsey0319）；node v24.20.0；Python 3.11.16（仓库 .venv）；`~/Library/Android/sdk/build-tools/37.0.0/apksigner`
 - 工作区：`/Users/pawsey/Desktop/学习/learning-hub`
 - 前置：t5 结论「放行 t6 执行发布」；进入时 `release/v3.2` HEAD = `2c006c3ab8d6a5c55aee08b2271b702806abfa3d` = t2 发布候选 SHA
@@ -12,15 +12,18 @@
 |---|---|
 | 发布候选 SHA（t2，唯一有效值） | `2c006c3ab8d6a5c55aee08b2271b702806abfa3d` |
 | 发布后 main（C5 证据提交） | `0c001ee1a421a43d1b3c9948ed7864e263f14229` |
+| 发布后 main（C5 汇总提交，当前 HEAD） | `a9c8377710592c72b1f89e4ee9bc403ccd2586ec` |
 | tag 名 / tag 对象 SHA / 指向提交 | `v3.2.0` / `a0b6bd85727c34f8ec228d03223d0acc4d9db9c6` / `2c006c3ab8d6a5c55aee08b2271b702806abfa3d` |
 | Pages run（发布） | **#72** `46587908517`，headSha `2c006c3…`，success |
-| Pages run（证据提交） | **#73** `46588850524`，headSha `0c001ee…`，success |
+| Pages run（C5 证据提交） | **#73** `46588850524`，headSha `0c001ee…`，success |
+| Pages run（C5 汇总提交） | **#74** `46589996082`，headSha `a9c8377…`，success |
 | Android run | **#7** `46588020381`，ref `v3.2.0`，success |
 | APK | `learning-hub-3.2.7.apk`，4,765,873 B，SHA256 `3f0337dda29cc97fe197bde0d2b183ca046d7eaa3c6921a8ca7fbb35f713d383` |
 | version.json | 603 B，SHA256 `b3d4a3e11fa3d0584a3be109b9d6a934d09bab5a84ad6e21f26f801df4e0eeb1` |
 | 证书 SHA-256 | `2eba62ea437c8ae35a11c87c0d2a04b8d70f7a1645017e95a8d53defa8af478b` |
 
-> **关于「两次 Pages 部署」的如实说明**：本次产生了 **两个** Pages run。#72 由发布提交 `2c006c3` 触发，#73 由 C5 的证据提交 `0c001ee` 触发。#73 **不是异常、也不需要回退**：`0c001ee` 只改 `docs/release/` 下的文档（8 份报告 + 2 处 U-005 勘误），不涉及任何 `src/`、`index.html`、`sw.js`、`config.json`，因此部署出的站点内容与 #72 完全等价。已复验线上仍为 `boot=20261201v32`、`sw.js:3 const VER = 'lh-v3-17';`、`src/core/pc-tools.js` 200。
+> **关于「多次 Pages 部署」的如实说明**：截至定稿提交 `a9c8377`，本次发布共产生 **三次** Pages 部署：#72 由发布提交 `2c006c3` 触发，#73 由 C5 证据提交 `0c001ee` 触发，#74 由 C5 汇总提交 `a9c8377` 触发。后两次**都不是异常、也不需要回退**：`0c001ee` 与 `a9c8377` 只改 `docs/release/` 下的文档，不涉及任何 `src/`、`index.html`、`sw.js`、`config.json`，因此部署出的站点内容与 #72 完全等价。每次部署后均已复验线上仍为 `boot=20261201v32`、`sw.js:3 const VER = 'lh-v3-17';`、`src/core/pc-tools.js` 200、`config.json` 200。
+> 一般性说明：`pages.yml` 的 `on.push.branches` 为 `[main]`，因此**此后任何提交到 main 的变更（含文档提交）都会各自再触发一次 Pages 部署**；这是仓库既有行为，不是本次发布引入的缺陷。定稿后若仍新增文档提交，部署次数会继续增加，但站点内容不变，不应据此判定发布异常。
 
 ## 1. C1 合并到 main｜通过
 
@@ -57,13 +60,14 @@ C1 全部动作在 attempt 1 落地；attempt 2 接手后重核全部事实一�
 | 部署网站并刷新快照 | `46587908517`（**#72**） | push / `main` | `2c006c3ab8…` | 06:06:32 → 06:08:11 | **success** |
 | 安卓安装包 | `46588020381`（**#7**） | push / `v3.2.0` | `2c006c3ab8…` | 06:07:24 → 06:11:12 | **success** |
 | 部署网站并刷新快照 | `46588850524`（**#73**） | push / `main`（C5 证据提交） | `0c001ee1a4…` | 06:14:02 → 06:15:07 | **success** |
+| 部署网站并刷新快照 | `46589996082`（**#74**） | push / `main`（C5 汇总提交） | `a9c8377710…` | 06:23:01 → 06:24:20 | **success** |
 
 - `gh run watch 46588020381 --exit-status` → `WATCH_EXIT=0`，job `apk` 全部 17 个 step 均 ✓（含「单元测试」「打包并签名」「发布到 Releases」）。
-- `gh run watch 46588850524 --exit-status` → `WATCH_EXIT=0`。
+- `gh run watch 46588850524 --exit-status` → `WATCH_EXIT=0`；`gh run watch 46589996082 --exit-status` → `WATCH_EXIT=0`（仅有 Node.js 20 弃用的既有 annotation，不影响结论）。
 - 推送前 `gh run list --limit 6` 确认无 in-flight run；发布期间无 stale 分支、无 cancel。
-- Pages 部署内容证据（run #72 日志）：`"pages_build_version": "2c006c3ab8d6a5c55aee08b2271b702806abfa3d"`、`Created deployment for 2c006c3…`、`Reported success!`。run #73 同款输出 `"pages_build_version": "0c001ee1a421a43d1b3c9948ed7864e263f14229"`、`Reported success!`。
+- Pages 部署内容证据（每次 run 的 `actions/deploy-pages@v4` 步骤）：#72 `"pages_build_version": "2c006c3ab8d6a5c55aee08b2271b702806abfa3d"`；#73 `"pages_build_version": "0c001ee1a421a43d1b3c9948ed7864e263f14229"`；#74 `"pages_build_version": "a9c8377710592c72b1f89e4ee9bc403ccd2586ec"`。三次均以 `Reported success!` 结束。
 
-### 3.1 线上站点实测（run #72 之后 / #73 之后两次采样一致）
+### 3.1 线上站点实测（run #72 / #73 / #74 之后三次采样结果一致）
 
 | 检查 | 命令 | 实际值 |
 |---|---|---|
@@ -110,6 +114,13 @@ C1 全部动作在 attempt 1 落地；attempt 2 接手后重核全部事实一�
 | C5.5 | `git push origin main` | `2c006c3..0c001ee  main -> main`；`git ls-remote origin refs/heads/main` = `0c001ee1a421a43d1b3c9948ed7864e263f14229` | 通过 |
 | C5.6 | 提交后工作区 | `git status --porcelain` 无输出（完全干净） | 通过 |
 | C5.7 | 证据提交未改代码 | `git diff --stat 2c006c3..HEAD` 仅 `docs/release/reports/*`（8 个）+ `v3.2-acceptance.md`(2 行) + `v3.2-runbook.md`(4 行) | 通过 |
+| C5.8 | 追加式证据补充（证据提交已在 attempt 2 push 前存在，captain 复核**已验收**；本次仅按 captain 指示把 C3/C4/C5 实测值与 run #73/#74 写入报告，属新增文档，不改动既有证据） | 见右 | 补充 |
+| C5.9 | `git add docs/release/reports/t6-release.md docs/release/v3.2-acceptance-report.md` → `git commit -m '汇总 v3.2 验收报告'` | 2 files changed, 249 insertions(+)，0 deletions；SHA=`a9c8377710592c72b1f89e4ee9bc403ccd2586ec`；`git status --porcelain` 空 | 通过 |
+| C5.10 | `git push origin main` | `0c001ee..a9c8377  main -> main`；`git ls-remote origin refs/heads/main` = `a9c8377710592c72b1f89e4ee9bc403ccd2586ec` | 通过 |
+| C5.11 | 汇总提交未越界 | 仅新增 `reports/t6-release.md` 与 `v3.2-acceptance-report.md` 两个文档，`OUT_OF_SCOPE_COUNT=0`，无任何代码/配置/阈值改动 | 通过 |
+| C5.12 | 汇总提交触发的 Pages | run **#74** `46589996082`，headSha `a9c8377…`，06:23:01Z→06:24:20Z，**success**；`"pages_build_version": "a9c8377710592c72b1f89e4ee9bc403ccd2586ec"`、`Reported success!` | 通过 |
+
+> C5 的说明：runbook C5 步骤是「提交验收证据 + 生成汇总报告」两次提交。attempt 2 实际完成的是**三次提交**——`0c001ee`（8 份报告 + U-005 勘误，captain 已独立复核）、`a9c8377`（t6 报告与汇总报告）。第三次是为响应 captain「补齐 t6 报告 + 生成汇总 + commit/push」的明确指示，未 amend、未 force push、未新分支。
 
 ### 5.1 U-005 命令勘误（captain 裁定，随 C5 一并提交）
 
