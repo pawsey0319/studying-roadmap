@@ -23,6 +23,22 @@ const approve = (c, id = 'frame1', dest = '本机视觉服务') => {
 test('web native screen bridge rejects unsupported instead of silently reading', async () => {
   await assert.rejects(screenContext.start({ consent: true }), { code: 'UNSUPPORTED' });
 });
+test('native requestFrame validates the delay boundary before invoking the bridge', async () => {
+  const calls = [];
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { ScreenContext: {
+    requestFrame: async args => { calls.push(args); return args; },
+  } } } };
+  try {
+    assert.deepEqual(await screenContext.requestFrame(), { delayMs: 3000 });
+    assert.deepEqual(await screenContext.requestFrame({ delayMs: 1500 }), { delayMs: 1500 });
+    assert.deepEqual(await screenContext.requestFrame({ delayMs: 10000 }), { delayMs: 10000 });
+    for (const delayMs of [1499, 10001, 1.5, NaN, Infinity, '3000', null]) {
+      assert.throws(() => screenContext.requestFrame({ delayMs }), { code: 'INVALID_ARGUMENT' });
+    }
+    assert.equal(calls.length, 3, 'invalid delays must not reach the native bridge');
+  } finally { delete globalThis.window; }
+});
+
 test('preview has no guessed identity; explicit per-frame approval and destination required', async () => {
   const { c } = fixture(); const p = await c.preview(); assert.equal(p.live, false); assert.equal(p.url, null); assert.equal(p.packageName, null);
   await assert.rejects(c.attachment({ destination: '本机视觉服务' }), { code: 'CONFIRM_REQUIRED' });
@@ -75,6 +91,15 @@ test('invalid or overlarge frame rejected without retaining evidence', async () 
     const { c, frame } = fixture(); Object.assign(frame, patch); await assert.rejects(c.preview(), { code: 'INVALID_FRAME' });
   }
 });
+test('App update plugin validates optional metadata size before package inspection', () => {
+  const plugin = readFileSync(new URL('../app/native/AppUpdatePlugin.java', import.meta.url), 'utf8');
+  assert.match(plugin, /Long expectedSize = call\.getLong\("size"\);/);
+  assert.match(plugin, /expectedSize != null && expectedSize < 0/);
+  assert.match(plugin, /expectedSize != null && total >= 0 && total != expectedSize/);
+  assert.match(plugin, /expectedSize != null && loaded != expectedSize/);
+  assert.match(plugin, /安装包大小与元数据不符/);
+});
+
 test('native source contract: OS consent, foreground, lock/stop cleanup and no network/file/accessibility', () => {
   const service = readFileSync(new URL('../app/native/ScreenCaptureService.java', import.meta.url), 'utf8');
   const plugin = readFileSync(new URL('../app/native/ScreenContextPlugin.java', import.meta.url), 'utf8');

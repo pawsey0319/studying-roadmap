@@ -37,7 +37,9 @@ public class AppUpdatePlugin extends Plugin {
     public void download(PluginCall call) {
         String url = call.getString("url");
         String sha = call.getString("sha256", "");
+        Long expectedSize = call.getLong("size");
         if (url == null || !url.startsWith("https://")) { call.reject("下载地址不对"); return; }
+        if (expectedSize != null && expectedSize < 0) { call.reject("安装包大小不对"); return; }
         cancelled = false;
         new Thread(() -> {
             File dir = new File(getContext().getCacheDir(), "updates");
@@ -54,6 +56,7 @@ public class AppUpdatePlugin extends Plugin {
                 int code = c.getResponseCode();
                 if (code != 200) throw new Exception("服务器返回 " + code);
                 long total = c.getContentLengthLong(), loaded = 0, last = 0;
+                if (expectedSize != null && total >= 0 && total != expectedSize) throw new Exception("安装包大小与元数据不符");
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(part)) {
                     byte[] buf = new byte[64 * 1024];
@@ -73,6 +76,7 @@ public class AppUpdatePlugin extends Plugin {
                         }
                     }
                 }
+                if (expectedSize != null && loaded != expectedSize) throw new Exception("安装包大小与元数据不符");
                 StringBuilder hex = new StringBuilder();
                 for (byte b : md.digest()) hex.append(String.format("%02x", b));
                 if (sha != null && !sha.isEmpty() && !sha.equalsIgnoreCase(hex.toString())) throw new Exception("安装包校验没通过，可能下载不完整，请重试");

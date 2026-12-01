@@ -32,6 +32,7 @@ async function setup(t, provider = 'hosted', signedIn = true) {
     './agentui.js': { aiCfg: async () => ({ ...config }), saveCfg: async c => { config = c; }, usage: async () => ({ m: '', cny: 0, calls: 0, tin: 0, tout: 0 }) },
     '../ai/embed.js': { embedCfg: async () => ({ base: '', model: '', key: '' }), embedReady: () => false },
     '../native.js': { isNative: () => false }, '../update.js': {},
+    '../core/pc-client.js': { loadPcConnection: () => null, savePcConnection: x => x, clearPcConnection: () => {}, pcStatus: async () => ({ data: { root: '.', epoch: 1, grants: [] } }), pcGrant: async kind => ({ data: { grantId: 'g', epoch: 1, kind } }), pcRevoke: async () => ({}), pcList: async () => ({ data: [] }), pcRead: async () => ({ data: { text: '' } }), pcPreview: async () => ({ data: { previewId: 'p', argv: ['/usr/bin/find'] } }), pcExecute: async () => ({ data: {} }) },
     './appearance.js': { appearanceHtml: () => '<div>本地外观</div>' }, './suggest.js': { pendingSuggestions: () => [] },
     '../i18n.js': { isEn: () => false }, '../ai/harness.js': { AGENT_SPEC: { name: 'test', version: '1' }, feedbackSummary: () => ({ total: 0 }) }
   };

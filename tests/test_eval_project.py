@@ -104,6 +104,30 @@ class ProjectEvalTests(unittest.TestCase):
         self.assertEqual(result['cases'][0]['status'], 'request_error')
         self.assertIsNone(result['cases'][0]['passed'])
 
+    def test_readiness_is_preflight_only_and_never_passes(self):
+        report = e.acceptance_readiness(MANIFEST)
+        self.assertEqual(report['schema'], 'lh-acceptance-readiness/1')
+        self.assertEqual(report['checks']['manifest_integrity']['passed'], True)
+        self.assertIsNone(report['checks']['device_available']['passed'])
+        self.assertIsNone(report['checks']['model_snapshot_present']['passed'])
+        self.assertIn('formal_samples', report['blockers'])
+        self.assertIn('frozen_acceptance', report['blockers'])
+        self.assertIn('consented_human', report['blockers'])
+        self.assertEqual(report['behavioral'], {'status': 'not_run', 'passed': None})
+        self.assertEqual(report['quality'], {'status': 'not_run', 'passed': None})
+        self.assertIsNone(report['passed'])
+        self.assertFalse(report['production_eligible'])
+
+    def test_readiness_rejects_fake_boolean_memory_and_device_values(self):
+        for kwargs in ({'device_count': True}, {'available_memory': True}, {'device_count': -1}, {'available_memory': -1}):
+            with self.assertRaises(ValueError):
+                e.acceptance_readiness(MANIFEST, **kwargs)
+        report = e.acceptance_readiness(MANIFEST, device_count=1, available_memory=16000000000)
+        self.assertEqual(report['checks']['device_available']['status'], 'not_run')
+        self.assertIsNone(report['checks']['device_available']['passed'])
+        self.assertEqual(report['checks']['memory_snapshot']['status'], 'not_run')
+        self.assertIsNone(report['checks']['memory_snapshot']['passed'])
+
     def test_legacy_omission_readonly(self):
         path = ROOT / 'eval/results/local-vision.json'
         digest = e.sha(path.read_bytes())

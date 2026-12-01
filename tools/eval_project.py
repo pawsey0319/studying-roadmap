@@ -187,6 +187,43 @@ def score(manifest_path, responses_path):
             'warning': 'Development diagnostic only. Missing responses stay not_run; no benchmark/production pass. Strict exact matching intentionally counts omitted specificity and format changes.', 'cases': scored}
 
 
+def acceptance_readiness(manifest_path, model_path=None, device_count=0, available_memory=None):
+    """Produce a non-inference readiness report; never claims model quality."""
+    manifest, manifest_hash = load_manifest(manifest_path)
+    planned = manifest.get('planned_formal_suite', {})
+    split_counts = manifest.get('split_counts', {})
+    provenance = manifest.get('provenance_counts', {})
+    if type(device_count) is not int or device_count < 0:
+        raise ValueError('device count must be a nonnegative integer')
+    if available_memory is not None and (type(available_memory) is not int or available_memory < 0):
+        raise ValueError('memory snapshot must be a nonnegative integer')
+    model_present = bool(model_path and Path(model_path).is_file())
+    memory_known = available_memory is not None
+    checks = {
+        'manifest_integrity': {'status': 'completed', 'passed': True},
+        'formal_quota_declared': {'status': 'completed', 'passed': planned.get('total') == 240},
+        'formal_samples': {'status': 'completed', 'passed': type(planned.get('accepted_formal_samples')) is int and planned['accepted_formal_samples'] >= 240, 'observed': planned.get('accepted_formal_samples')},
+        'frozen_acceptance': {'status': 'completed', 'passed': type(split_counts.get('frozen_acceptance')) is int and split_counts['frozen_acceptance'] > 0, 'observed': split_counts.get('frozen_acceptance')},
+        'consented_human': {'status': 'completed', 'passed': type(provenance.get('consented_human')) is int and provenance['consented_human'] > 0, 'observed': provenance.get('consented_human')},
+        'model_snapshot_present': {'status': 'completed' if model_path else 'not_run', 'passed': model_present if model_path else None, 'note': 'File presence only; weights, revision and license are not verified.'},
+        'device_available': {'status': 'not_run', 'passed': None, 'declared_count': device_count, 'note': 'Caller declaration only; no device probe or OS authorization test.'},
+        'memory_snapshot': {'status': 'not_run', 'passed': None, 'declared_bytes': available_memory if memory_known else None, 'note': 'Caller snapshot only; no model peak or capacity validation.'},
+    }
+    blockers = [name for name, check in checks.items() if check['passed'] is not True]
+    return {
+        'schema': 'lh-acceptance-readiness/1',
+        'manifest_sha256': manifest_hash,
+        'scope': manifest.get('scope'),
+        'checks': checks,
+        'blockers': blockers,
+        'behavioral': {'status': 'not_run', 'passed': None},
+        'quality': {'status': 'not_run', 'passed': None},
+        'passed': None,
+        'production_eligible': False,
+        'warning': 'Preflight only; it does not load models, run inference, validate devices, or establish data quality.',
+    }
+
+
 def diagnose_legacy(result_path, image_path):
     """Read-only recheck of the known original four-field smoke, not a new inference."""
     result_path, image_path = Path(result_path), Path(image_path)
@@ -282,12 +319,14 @@ def main():
     p = commands.add_parser('score'); p.add_argument('--manifest', required=True); p.add_argument('--responses', required=True); p.add_argument('--output', required=True)
     p = commands.add_parser('infer'); p.add_argument('--manifest', required=True); p.add_argument('--endpoint', required=True); p.add_argument('--metadata', required=True); p.add_argument('--token-env'); p.add_argument('--output', required=True); p.add_argument('--timeout', type=int, default=60)
     p = commands.add_parser('diagnose-legacy'); p.add_argument('--result', required=True); p.add_argument('--image', required=True); p.add_argument('--output', required=True)
+    p = commands.add_parser('readiness'); p.add_argument('--manifest', required=True); p.add_argument('--output', required=True); p.add_argument('--model-path'); p.add_argument('--device-count', type=int, default=0); p.add_argument('--available-memory', type=int)
     p = commands.choices['infer']
     p.add_argument('--prompt-version', choices=[PROMPT_VERSION, 'strict-fields-locators-v2'], default=PROMPT_VERSION)
     args = parser.parse_args()
     if args.command == 'prepare': prepare(args.directory, args.font)
     elif args.command == 'score': write_new(args.output, score(args.manifest, args.responses))
     elif args.command == 'diagnose-legacy': write_new(args.output, diagnose_legacy(args.result, args.image))
+    elif args.command == 'readiness': write_new(args.output, acceptance_readiness(args.manifest, args.model_path, args.device_count, args.available_memory))
     else: infer(args.manifest, args.output, args.endpoint, args.token_env, args.metadata, args.timeout, args.prompt_version)
 
 

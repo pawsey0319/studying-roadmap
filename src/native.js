@@ -62,10 +62,18 @@ const screenCall = async (method, args = {}) => {
   if (!p?.[method]) throw Object.assign(new Error('请更新 Android App 以启用屏幕共享'), { code: 'UNSUPPORTED' });
   return p[method](args);
 };
+const FRAME_DELAY_MIN = 1500;
+const FRAME_DELAY_MAX = 10000;
+const frameDelay = value => {
+  if (!Number.isInteger(value) || value < FRAME_DELAY_MIN || value > FRAME_DELAY_MAX) {
+    throw Object.assign(new Error('画面刷新延迟必须在 1500–10000 毫秒之间'), { code: 'INVALID_ARGUMENT' });
+  }
+  return value;
+};
 export const screenContext = Object.freeze({
   start: ({ consent } = {}) => screenCall('start', { consent: consent === true }),
   status: () => screenCall('status'),
-  requestFrame: ({ delayMs = 3000 } = {}) => screenCall('requestFrame', { delayMs }),
+  requestFrame: ({ delayMs = 3000 } = {}) => screenCall('requestFrame', { delayMs: frameDelay(delayMs) }),
   preview: () => screenCall('preview'),
   stop: () => screenCall('stop'),
 });

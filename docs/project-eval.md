@@ -5,7 +5,7 @@
 本轮固定24张 **人工编写的合成开发卡**，不是公开数据、真人采集或冻结验收集。分6类：细粒度学习信息/更正、数字单位、否定例外、信息缺失、来源与时效、小字技术/公式。每张4个字段，共96字段；缺失字段必须为null。答案是作者定义，尚未独立复核。中文字体为macOS STHeiti，字体仅在本机渲染使用、不随项目分发。
 
 - 固定样本：[manifest](../eval/fixtures/zh-reading-dev-v1/manifest.json)，记录PNG SHA256、900×520像素、字体大小/字体哈希、Pillow版本、类别、逐字段原文与行定位。
-- 工具：[eval_project.py](../tools/eval_project.py)；测试：[test_eval_project.py](../tests/test_eval_project.py)。不修改原单卡工具及其历史结果。
+- 工具：[eval_project.py](../tools/eval_project.py)；测试：[test_eval_project.py](../tests/test_eval_project.py)。不修改原单卡工具及其历史结果。新增 `readiness` 纯逻辑 preflight 只检查 manifest 与显式声明，不加载模型、不探测设备、不运行推理；报告固定 `behavioral/quality: not_run, passed: null, production_eligible: false`。
 - 正式目标仍是240例（ASR/直接音频/阅读视觉/PC场景各60）；当前正式已验收样本0，冻结集0，真人0，公开许可集0。这24例不抵充正式配额。ASR/直接音频能力不能用视觉结果替代。
 - 正式集须另行获取许可/真人明确同意、独立参考答案复核、开发与冻结集先拆分后调优、受限访问冻结集；记录噪声口音、数值否定、艺术公式、真实PC遮挡高DPI陈旧来源等覆盖，不能将本轮普通卡片声称为真实设备分布。
 

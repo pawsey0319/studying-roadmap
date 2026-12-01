@@ -15,6 +15,7 @@ import { appearanceHtml } from './appearance.js';
 import { pendingSuggestions } from './suggest.js';
 import { isEn } from '../i18n.js';
 import { AGENT_SPEC, feedbackRows, feedbackSummary, feedbackJsonl, traceRows, clearTrace } from '../ai/harness.js';
+import { loadPcConnection, savePcConnection, clearPcConnection, pcStatus, pcGrant, pcRevoke, pcList, pcRead, pcPreview, pcExecute } from '../core/pc-client.js';
 
 let hostedInfo = null, settingsPage = null, settingsGeneration = 0;
 const HOSTED_TIMEOUT = 10000;
@@ -78,6 +79,14 @@ export async function renderSettings() {
       <p class="small mut" id="fbSummary">已记录 ${feedbackSummary().total} 条反馈。</p>
       <div class="sa"><button class="btn sm" data-act="fb-export">导出反馈给开发者</button><button class="btn sm gh" data-act="trace-export">导出诊断记录</button><button class="btn sm gh" data-act="trace-clear">清空诊断</button></div>
       <p class="hint">反馈包含评分、原因、回答的节选和相关资料名称，不包含完整对话、笔记原文或 API Key。诊断记录只在这台设备上，用于排查调用失败。</p></div></details>
+    <details class="card set"${OA}><summary><h3>电脑现场工具（开发者预览）</h3><span class="chev">›</span></summary><div class="set-b">
+      <p class="hint">仅连接你主动启动并导入的本机服务。读取项目和执行固定命令分开授权；不会执行任意 Shell、脚本、点击或提权。无预设时完全关闭。</p>
+      <label class="field"><span>本机服务地址</span><input id="pcUrl" value="${esc(loadPcConnection()?.url || '')}" placeholder="http://127.0.0.1:端口"></label>
+      <label class="field"><span>访问令牌</span><input id="pcToken" type="password" autocomplete="off" value="${esc(loadPcConnection()?.token || '')}"></label>
+      <label class="field"><span>网页来源</span><input id="pcOrigin" value="${esc(loadPcConnection()?.origin || location.origin)}" placeholder="http://localhost:8000"></label>
+      <div class="sa"><button class="btn" data-act="pc-save">保存并检查</button><button class="btn gh" data-act="pc-clear">清除</button><span id="pcMsg" class="small" role="status"></span></div>
+      <div id="pcPanel" hidden><p class="small" id="pcStatus"></p><div class="sa"><button class="btn sm" data-act="pc-read-grant">授权读取项目</button><button class="btn sm" data-act="pc-exec-grant">授权固定命令</button><button class="btn sm gh" data-act="pc-revoke">撤销全部授权</button></div><label class="field"><span>项目相对路径</span><input id="pcPath" value="."></label><div class="sa"><button class="btn sm" data-act="pc-list">列出目录</button><button class="btn sm" data-act="pc-read">读取文件</button><button class="btn sm" data-act="pc-command">预览并执行固定命令</button></div><pre id="pcOut" class="small" style="white-space:pre-wrap;max-height:220px;overflow:auto"></pre></div>
+    </div></details>
     <details class="card set"${OA}><summary><h3>学习者档案</h3><span class="chev">›</span></summary><div class="set-b">
       <p class="hint">每次对话都会带给学习 Agent。开局规划时会自动生成，也可以直接改。</p>
       <textarea id="prof" rows="6" placeholder="还没有。开局规划时会自动生成，例如：会 Python，懂 Transformer；在准备 AI 产品经理求职……">${esc(prof)}</textarea>
@@ -231,6 +240,18 @@ act('trace-export', async () => {
   saveFile(`学习Agent诊断-${iso(new Date())}.json`, JSON.stringify({ spec: AGENT_SPEC.version, rows }, null, 1), 'application/json').catch(e => toast('保存失败：' + e.message));
 });
 act('trace-clear', async () => { await clearTrace(); toast('已清空诊断记录'); });
+let PC_GRANTS = { read: null, exec: null };
+const pcMsg = (text, bad = false) => { const el = $('#pcMsg'); if (el) { el.textContent = text; el.className = 'small' + (bad ? ' err' : ''); } };
+const pcOut = value => { const el = $('#pcOut'); if (el) el.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2); };
+const pcRefresh = async () => { const j = await pcStatus(); const d = j.data || {}; const p = $('#pcPanel'); if (p) p.hidden = false; const s = $('#pcStatus'); if (s) s.textContent = `已连接：${d.root || '本机项目'}；当前授权 ${Array.isArray(d.grants) ? d.grants.length : 0} 项（默认 15 分钟后过期）`; return d; };
+act('pc-save', async () => { try { const c = savePcConnection({ url: $('#pcUrl').value.trim(), token: $('#pcToken').value.trim(), origin: $('#pcOrigin').value.trim() }); await pcStatus(); pcMsg('已连接本机服务'); await pcRefresh(); } catch (e) { pcMsg(e.message || '连接失败', true); } });
+act('pc-clear', () => { clearPcConnection(); PC_GRANTS = { read: null, exec: null }; const p = $('#pcPanel'); if (p) p.hidden = true; pcMsg('已清除'); });
+act('pc-read-grant', async () => { try { PC_GRANTS.read = (await pcGrant('project-read')).data; await pcRefresh(); pcMsg('已授权读取项目；只在本设备和本次有效期内生效'); } catch (e) { pcMsg(e.message, true); } });
+act('pc-exec-grant', async () => { try { if (!confirm('允许学习 Agent 在你明确确认后运行固定命令吗？不会执行任意 Shell。')) return; PC_GRANTS.exec = (await pcGrant('command-execute')).data; await pcRefresh(); pcMsg('已授权固定命令；每次执行仍需预览确认'); } catch (e) { pcMsg(e.message, true); } });
+act('pc-revoke', async () => { try { await pcRevoke(); PC_GRANTS = { read: null, exec: null }; await pcRefresh(); pcMsg('已撤销全部授权'); } catch (e) { pcMsg(e.message, true); } });
+act('pc-list', async () => { try { const d = (await pcList({ path: $('#pcPath').value.trim() || '.', grant: PC_GRANTS.read })).data; pcOut(d); } catch (e) { pcOut(e.message); } });
+act('pc-read', async () => { try { const p = $('#pcPath').value.trim(); if (!p || p === '.') throw new Error('读取文件请填写相对文件路径'); pcOut((await pcRead({ path: p, grant: PC_GRANTS.read })).data?.text || ''); } catch (e) { pcOut(e.message); } });
+act('pc-command', async () => { try { const path = $('#pcPath').value.trim() || '.', commandId = 'list-files'; const preview = await pcPreview({ commandId, path, grant: PC_GRANTS.exec }); if (!confirm(`将运行固定命令：${(preview.data?.argv || []).join(' ')}\n目录：${path}\n是否继续？`)) return; pcOut((await pcExecute({ commandId, path, previewId: preview.data.previewId, grant: PC_GRANTS.exec })).data); } catch (e) { pcOut(e.message); } });
 act('em-save', async () => {
   const c = { base: $('#emBase').value.trim(), model: $('#emModel').value.trim(), key: $('#emKey').value.trim() }, m = $('#emMsg');
   await saveEmbed(c); m.textContent = '已保存，正在测试…';

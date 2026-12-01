@@ -12,7 +12,7 @@ const SPEC = {
   protocol: 'lh-agent/1',
   // 上下文按这个顺序拼，超长时从后往前裁；用户改不了
   context: ['profile', 'memory', 'recent', 'method', 'digests', 'journal', 'tests', 'current'],
-  tools: ['list_tracks', 'get_stage', 'search_news', 'get_notes', 'get_route', 'list_channels', 'search_digests', 'search_public', 'get_public'],
+  tools: ['list_tracks', 'get_stage', 'search_news', 'get_notes', 'get_route', 'list_channels', 'search_digests', 'search_public', 'get_public', 'pc_project.list', 'pc_project.read'],
   maxSteps: 6,
   // 只有用户勾选后才生效的修改：跳过、标为已掌握
   approval: ['skip', 'mastered'],

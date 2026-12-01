@@ -27,6 +27,7 @@ import { searchPublic, publicText } from './public.js';
 import { channelsText, channelCard } from './channels.js';
 import { srcItem, mergeSources, backgroundSources, SRC_LABEL } from '../core/sources.js';
 import { stat } from './me.js';
+import { currentPcGrant, pcList, pcRead } from '../core/pc-client.js';
 
 /* ---------- 设置与花费（只存本设备） ---------- */
 // 网站提供平台模型时默认用它；否则默认魔搭（需要自己的 Key）
@@ -587,6 +588,8 @@ function blockHtml(b, key) {
 
 /* ---------- 发送 ---------- */
 const TOOLS = {
+  'pc_project.list': async a => { const g = currentPcGrant('project-read'); if (!g) return '用户尚未在设置中授权读取本机项目。'; const j = await pcList({ path: a.path || '.', grant: g }); return JSON.stringify(j.data || {}); },
+  'pc_project.read': async a => { const g = currentPcGrant('project-read'); if (!g) return '用户尚未在设置中授权读取本机项目。'; const j = await pcRead({ path: a.path, maxBytes: Math.min(Number(a.maxBytes) || 200000, 200000), grant: g }); return j.data?.text || ''; },
   list_tracks: (a, add) => { M.tracks().forEach(t => add(srcItem('track', t.id, t.name))); return M.tracks().map(t => `${t.id}：${t.name}，当前阶段 ${M.state(t.id).current || '已学完'}`).join('\n'); },
   get_stage: (a, add) => { const c = stageCtx(a.id); if (c) stageSources(a.id).forEach(add); return c ? c.text : '没有这个阶段 ID'; },
   search_news: (a, add) => {
@@ -629,7 +632,7 @@ function apiContent(m, withMedia) {
   if (!withMedia) return text + `\n（附了 ${imgs.length} 张图片，已省略）`;
   return [{ type: 'text', text }, ...imgs.map(x => ({ type: 'image_url', image_url: { url: x.data } }))];
 }
-const TOOL_LABEL = { list_tracks: '查看你的学习方向', get_stage: '查看一个阶段', search_news: '搜索资讯', get_notes: '查看你的笔记', get_route: '查看前沿路线', list_channels: '查看资讯渠道', search_digests: '查找过去的对话纪要', search_public: '搜索公共区域的路线', get_public: '查看一条公共路线' };
+const TOOL_LABEL = { 'pc_project.list': '读取本机项目目录', 'pc_project.read': '读取本机项目文件', list_tracks: '查看你的学习方向', get_stage: '查看一个阶段', search_news: '搜索资讯', get_notes: '查看你的笔记', get_route: '查看前沿路线', list_channels: '查看资讯渠道', search_digests: '查找过去的对话纪要', search_public: '搜索公共区域的路线', get_public: '查看一条公共路线' };
 
 async function send(S, text, opts = {}) {
   if (voice.busy) { toast('请先结束或取消语音处理'); return; }
