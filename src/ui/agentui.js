@@ -6,7 +6,8 @@ import { md } from '../core/md.js';
 import { uid, hash } from '../core/ids.js';
 import { chat, cost, PROVIDERS, transcribe, understandAudio, audioBudget } from '../ai/providers.js';
 import * as cloud from '../store/cloud.js';
-import { audioCapability, imageCapability } from '../core/ai-capability.js';
+import { audioCapability, imageCapability, asrCapability, ttsCapability, toolCaps } from '../core/ai-capability.js';
+import * as tools from '../core/ai-tools.js';
 import { sanitizeLocalAi, accountGeneration, localSaveToSync } from '../core/ai-config.js';
 
 import { createVoiceController } from '../core/voice.js';
@@ -401,6 +402,22 @@ function refreshImageCap(force = false) {
   return imageCapPending;
 }
 
+// 平台工具能力：与图片能力同构（30 秒缓存 + 单飞 + fail-closed）。
+// 未登录 / 取不到 info 时 getHostedInfo() 返回空对象 → toolCaps 五项全不可用，不会误开入口。
+const toolCap = { caps: toolCaps({}), at: 0 };
+let toolCapPending = null;
+function refreshToolCap(force = false) {
+  if (!force && Date.now() - toolCap.at < IMAGE_RECHECK_MS) return Promise.resolve(toolCap.caps);
+  if (toolCapPending) return toolCapPending;
+  toolCapPending = (async () => {
+    const info = await getHostedInfo();
+    toolCap.caps = toolCaps(info);
+    toolCap.at = Date.now();
+    return toolCap.caps;
+  })().catch(() => toolCap.caps).finally(() => { toolCapPending = null; });
+  return toolCapPending;
+}
+
 const voice = createVoiceController({
   getUserMedia: constraints => navigator.mediaDevices.getUserMedia(constraints),
   Recorder: globalThis.MediaRecorder,
@@ -457,9 +474,11 @@ async function startVoice() {
   try { cfg = await aiCfg(); } finally { if (attempt === VOICE_ATTEMPT) VOICE_STARTING = false; }
   if (attempt !== VOICE_ATTEMPT || A()?.key !== key || !isOpen()) return;
   // R7 统一门禁：音频能力只认 src/core/ai-capability.js 的无参 audioCapability()，不看本机配置。
-  const cap = audioCapability();
+  const caps = await refreshToolCap();
+  const cap = caps.asr;
   if (!cap.ok) { toast(cap.reason); return; }
-  // 配置查询期间松手后也不能开始录音。
+  // 能力查询也是一次 await：期间可能已经松手、切了会话、或抽屉被 R12 的「点外部」收起。
+  if (attempt !== VOICE_ATTEMPT || A()?.key !== key || !isOpen()) return;  // 配置查询期间松手后也不能开始录音。
   if (!VOICE_HELD) return;
   await voice.start({ mode, sessionKey: key });
 }
@@ -696,7 +715,7 @@ async function renderDrawer() {
   const machine = createHoldMachine({
     sendBtn,
     form,
-    audioCap: audioCapability,
+    audioCap: () => toolCap.caps.asr,
     start: startVoice,
     cancel: cancelVoice,
     release: () => { VOICE_HELD = false; voice.release(); },
@@ -725,6 +744,7 @@ async function renderDrawer() {
   const imgLabel = document.querySelector('label[for="agentImg"]');
   if (imgLabel) imgLabel.addEventListener('click', e => { if (!imageCap.ok) { e.preventDefault(); toast(imageCap.reason); } });
   void refreshImageCap();
+  void refreshToolCap();
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#agentForm').requestSubmit(); } });
   $('#agentForm').addEventListener('submit', e => { e.preventDefault(); const T = A(); if (!T) return; if (voice.busy && !T.busy) { toast('请先结束或取消语音处理'); return; } if (T.busy) { T.ctl && T.ctl.abort(); return; } const v = ta.value.trim(); if (v || ATT.length || MEDIA.length || $('#screenInclude')?.checked) { send(T, v); } });
   if (ready && matchMedia('(min-width: 821px)').matches) setTimeout(() => ta.focus(), 30);
@@ -744,7 +764,7 @@ function msgHtml(m, i) {
   const extra = blocks.map((b, k) => blockHtml(b, `${i}.${k}`)).join('') + gradeHtml(m, i);
   const save = blocks.some(b => b.type === 'note') ? '' : `<button class="lnk" data-act="msg-note" data-i="${i}">存进笔记</button>`;
   const fb = (text || extra) ? `<span class="fb-btns"><button class="lnk" data-act="fb-up" data-i="${i}" aria-pressed="${m.fb === 'up'}" title="这条回答有用">有用</button><button class="lnk" data-act="fb-down" data-i="${i}" aria-pressed="${m.fb === 'down'}" title="没帮上忙，告诉开发者哪里不对">没帮助</button></span>` : '';
-  return `<div class="ai"><div class="md">${md(text)}</div>${extra}<div class="fnt small mfoot">${srcHtml(m)}${save}${fb}<button class="lnk" data-act="msg-speak" data-i="${i}">朗读回答</button><button class="lnk" data-act="msg-speak-stop">停止朗读</button>${m.cost != null ? `<span>约 ${m.tin + m.tout} token · ¥${m.cost.toFixed(4)}${m.est ? '（估算）' : ''}</span>` : ''}</div></div>`;
+  return `<div class="ai"><div class="md">${md(text)}</div>${extra}<div class="fnt small mfoot">${srcHtml(m)}${save}${fb}<button class="lnk" data-act="msg-speak" data-i="${i}">朗读回答</button>${toolCap.caps.tts.ok ? `<button class="lnk" data-act="msg-speak-platform" data-i="${i}" title="用平台语音合成朗读，需要平台已开放语音能力">平台朗读</button>` : ''}<button class="lnk" data-act="msg-speak-stop">停止朗读</button>${m.cost != null ? `<span>约 ${m.tin + m.tout} token · ¥${m.cost.toFixed(4)}${m.est ? '（估算）' : ''}</span>` : ''}</div></div>`;
 }
 
 act('msg-speak', b => {
@@ -755,7 +775,31 @@ act('msg-speak', b => {
   speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(extractBlocks(m.content).text.slice(0,6000)); utterance.voice = v;
   utterance.onerror = () => toast('本机朗读失败'); speechSynthesis.speak(utterance);
 });
-act('msg-speak-stop', () => window.speechSynthesis?.cancel());
+/* ---------- 平台朗读的资源释放（R16）----------
+   平台 TTS 的音频放在 ObjectURL 里，必须在关闭抽屉时释放：R12 让“点外部”成了高频关闭路径，
+   否则每关一次就漏一个可达数 MB 的 Blob。本机 speechSynthesis 的 msg-speak 不走这条。 */
+let SPEAK_URL = '';
+let SPEAK_AUDIO = null;
+function stopPlatformSpeak() {
+  if (SPEAK_AUDIO) { try { SPEAK_AUDIO.pause(); } catch (_) {} SPEAK_AUDIO = null; }
+  if (SPEAK_URL) { URL.revokeObjectURL(SPEAK_URL); SPEAK_URL = ''; }
+}
+// R16：平台朗读。与本机朗读（msg-speak）并存、互不顶替；只在 tools.tts.ok 时才渲染入口。
+act('msg-speak-platform', async b => {
+  const m = A()?.msgs[+b.dataset.i]; if (m?.role !== 'assistant') return;
+  const text = extractBlocks(m.content).text.slice(0, 6000);
+  if (!text.trim()) { toast('这条回答没有可朗读的文字'); return; }
+  // 换一条朗读就先把上一条停掉并释放 Blob，避免叠音与内存泄漏。
+  stopPlatformSpeak();
+  window.speechSynthesis?.cancel();
+  toast('正在合成…');
+  const r = await tools.tts(text, { voiceId: 'stella', format: 'wav' });
+  if (!r.ok) { if (r.code !== 'aborted') toast(r.error); return; }
+  SPEAK_URL = URL.createObjectURL(r.blob);
+  SPEAK_AUDIO = new Audio(SPEAK_URL);
+  SPEAK_AUDIO.play().catch(() => toast('这个设备不允许直接播放音频，请再点一次'));
+});
+act('msg-speak-stop', () => { window.speechSynthesis?.cancel(); stopPlatformSpeak(); });
 const BLOCKS = new Map();
 function blockHtml(b, key) {
   BLOCKS.set(key, b);
