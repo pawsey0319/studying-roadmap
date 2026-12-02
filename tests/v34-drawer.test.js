@@ -140,6 +140,57 @@ test('R12-10 closeAgent 会释放平台朗读的 Blob（R16 资源）', () => {
   assert.ok(fn.indexOf('cancelVoice()') < fn.indexOf('stopPlatformSpeak()'));
 });
 
+/* ---------- R13：尺寸与间距 ---------- */
+
+test('R13-11 Agent 抽屉用 --agent-w，阅读面板仍用 --drawer-w（互不影响）', () => {
+  assert.match(base, /--agent-w:clamp\(440px,42vw,600px\)/, 'base.css 应定义 --agent-w');
+  assert.match(base, /--drawer-w:min\(440px,42vw\)/, '--drawer-w 必须保持原值，否则阅读面板会一起变宽');
+  assert.match(shell, /\.dw\{[^}]*width:var\(--agent-w\)/, '.dw 应吃 --agent-w');
+  assert.match(shell, /\.rd\{[^}]*width:var\(--drawer-w\)/, '.rd 必须仍吃 --drawer-w');
+  // 三处浮窗联动跟着抽屉走。
+  for (const sel of ['body.dw-open .pickbar', 'body.dw-open .fab', 'body.dw-open .qn']) {
+    const line = shell.split('\n').find(l => l.startsWith(sel));
+    assert.ok(line && line.includes('var(--agent-w)'), `${sel} 应改用 --agent-w`);
+  }
+  // .rd 的联动不能跟着改。
+  for (const sel of ['body.rd-open .app', 'body.rd-open .fab']) {
+    const line = shell.split('\n').find(l => l.startsWith(sel));
+    assert.ok(line && line.includes('var(--drawer-w)'), `${sel} 必须仍用 --drawer-w`);
+  }
+});
+
+test('R13-12 手机抽屉高度 dvh 优先、vh 回退，顺序不可反', () => {
+  const idx = mobile.indexOf('height:min(78vh,720px)');
+  const idxD = mobile.indexOf('height:min(78dvh,720px)');
+  assert.ok(idx > -1, 'mobile.css 应有 vh 回退');
+  assert.ok(idxD > -1, 'mobile.css 应有 dvh 优先');
+  assert.ok(idx < idxD, 'vh 必须写在 dvh 之前：不支持的浏览器吃前一行，支持的吃后一行');
+  assert.match(mobile, /max-height:calc\(100vh - 96px\)/);
+  assert.match(mobile, /max-height:calc\(100dvh - 96px\)/);
+  assert.doesNotMatch(mobile, /height:min\(56vh,500px\)/, '旧的 56vh 应已被替换');
+});
+
+test('R13-13 输入框可拖高但不再写死 resize:none，且没改 rows', () => {
+  const line = shell.split('\n').find(l => l.startsWith('#agentIn{'));
+  assert.ok(line, 'shell.css 应有 #agentIn 规则');
+  assert.ok(line.includes('resize:vertical'));
+  assert.doesNotMatch(line, /resize:none/);
+  assert.ok(line.includes('max-height:32vh'), '拖高要有上限，否则会把工具条挤出屏幕');
+  // rows="2" 是既有标签属性，改它会让 v33-agentui 的静态断言出现无关 diff。
+  assert.match(agentui, /<textarea id="agentIn" rows="2"/);
+});
+
+test('R13-14 输入区收紧后可拖动区域变大；IME 候选框不再被裁', () => {
+  const inb = shell.split('\n').find(l => l.startsWith('.inb{'));
+  assert.ok(inb.includes('padding:6px 12px 8px'), '内边距应收紧到 6/12/8');
+  assert.ok(inb.includes('margin-top:4px'));
+  // overflow:visible 是为了 InputMethod 候选框；圆角改由 .dw-h 与 .inb 自己补。
+  const dwLine = mobile.slice(mobile.indexOf('.dw{top:auto'), mobile.indexOf('.dw.moving'));
+  assert.ok(dwLine.includes('overflow:visible'), 'IME 候选框会被 overflow:hidden 裁掉');
+  assert.match(mobile, /\.dw-h\{[^}]*border-radius:18px 18px 0 0/);
+  assert.match(mobile, /\.dw>\.inb:last-of-type\{border-radius:0 0 18px 18px\}/);
+});
+
 /* ---------- R12：监听实跑（不是只看注册参数）---------- */
 
 const fire = (type, target) => {

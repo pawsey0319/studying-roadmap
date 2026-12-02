@@ -1,7 +1,7 @@
 /* 外壳组件：Agent 抽屉、随手记、笔记页、导入、开局、设置、手机导航 */
 
 /* Agent 抽屉 */
-.dw{position:fixed;top:0;right:0;bottom:0;width:var(--drawer-w);background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:40;box-shadow:-10px 0 30px rgba(24,32,44,.08)}
+.dw{position:fixed;top:0;right:0;bottom:0;width:var(--agent-w);background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:40;box-shadow:-10px 0 30px rgba(24,32,44,.08)}
 .dw-h{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line)}
 .dw-h h3{font-size:15px}
 .x{margin-left:auto;border:0;background:none;font-size:22px;line-height:1;color:var(--faint);padding:0 4px}
@@ -18,9 +18,9 @@
 .tool:before{content:"⚙ ";color:var(--faint)}
 .quick{display:flex;gap:6px;flex-wrap:wrap;padding:6px 14px 0}
 .quick button{border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:1px 10px;font-size:12px;color:var(--muted)}
-.inb{padding:8px 14px 12px;border-top:1px solid var(--line);margin-top:6px}
+.inb{padding:6px 12px 8px;border-top:1px solid var(--line);margin-top:4px}
 .inb textarea{width:100%;resize:none;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}
-.inb-r{display:flex;align-items:center;gap:8px;margin-top:6px}
+.inb-r{display:flex;align-items:center;gap:8px;margin-top:4px}
 .inb-r .btn{margin-left:auto}
 .cost{font-size:11px;color:var(--faint);margin-top:5px}
 .blk{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:6px;font-size:13px;background:#FCFDFE}
@@ -88,17 +88,17 @@ body.drop-over #dw,body.drop-over .fab [data-act=agent-open]{outline-style:solid
 .nlist>li.picked{background:var(--hl)}
 .pickbar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:46;display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-shadow:0 10px 30px rgba(24,32,44,.18);font-size:13.5px}
 .pickbar[hidden]{display:none}
-body.dw-open .pickbar{left:calc((100vw - var(--drawer-w)) / 2)}
+body.dw-open .pickbar{left:calc((100vw - var(--agent-w)) / 2)}
 
 /* 悬浮按钮 */
 .fab{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;z-index:30}
 .fab button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 14px;font-size:13.5px;box-shadow:0 4px 14px rgba(24,32,44,.12)}
 .fab button.k{background:var(--ink);color:#fff;border-color:var(--ink)}
-body.dw-open .fab{right:calc(var(--drawer-w) + 22px)}
+body.dw-open .fab{right:calc(var(--agent-w) + 22px)}
 
 /* 随手记 */
 .qn{position:fixed;right:26px;bottom:26px;width:min(440px,calc(100vw - 32px));padding:12px 14px;z-index:45;box-shadow:0 16px 40px rgba(24,32,44,.22)}
-body.dw-open .qn{right:calc(var(--drawer-w) + 26px)}
+body.dw-open .qn{right:calc(var(--agent-w) + 26px)}
 .qn-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .qn-h select{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:2px 6px;font-size:12.5px;background:#fff}
 .qn-h .x{margin-left:0}
@@ -170,7 +170,9 @@ body.qn-open .fab{display:none}
 
 @media (max-width:1000px){.live{grid-template-columns:repeat(2,minmax(0,1fr))}.dual{grid-template-columns:1fr}}
 @media (max-width:820px){
-  :root{--drawer-w:100vw}
+  /* R13：手机上 .dw 由 mobile.css 改成 left/right 8px + width:auto 的浮窗，宽度交给那条规则；
+     --agent-w 归一只是为了 .pickbar/.fab/.qn 的偏移计算不出现负值。 */
+  :root{--drawer-w:100vw;--agent-w:100vw}
   .app{grid-template-columns:1fr}
   body.dw-open .app{padding-right:0}
   .side{display:none}
@@ -356,11 +358,12 @@ details.set>.set-b{padding:10px 18px 16px}
 @media (max-width:820px){.re{padding:14px}.re-row{grid-template-columns:24px minmax(0,1fr);}.re-ops{grid-column:2}}
 
 /* Agent 图片 / 语音输入 */
-.inb-tools{display:flex;gap:6px;align-items:center;margin:0 0 6px;min-width:0}
+.inb-tools{display:flex;gap:6px;align-items:center;margin:0 0 4px;min-width:0}
 .inb-tools .btn{padding:1px 8px;font-size:12.5px}
 .inb-tools .btn.dis{opacity:.55;cursor:not-allowed}
 #agentSend[data-state=recording]{background:var(--accent);color:#fff;touch-action:none;user-select:none}
-#agentIn{min-width:0;width:100%;resize:vertical}
+/* R13：输入框默认 46px（约两行），可拖高到 32vh 后内部滚动；不写死 resize:none，也不改 rows="2"。 */
+#agentIn{min-width:0;width:100%;resize:vertical;height:46px;min-height:40px;max-height:32vh;overflow-y:auto}
 .att.media .attc{padding:2px 6px 2px 2px;gap:6px}
 .att.media .attc img{width:30px;height:30px;border-radius:5px;object-fit:cover;display:block}
 .att.media .attc .ic{width:30px;height:30px;border-radius:5px;background:var(--soft);display:grid;place-items:center;font-size:15px}

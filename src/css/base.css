@@ -9,7 +9,11 @@
   --c:var(--ink);
   --r:12px; --r-sm:8px;
   --font:"PingFang SC","Noto Sans SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
-  --side-w:216px; --drawer-w:min(440px,42vw);
+  --side-w:216px;
+  /* --drawer-w 是全局宽度：.dw 之外的 .rd 阅读面板与三个浮窗也吃它，别为了 Agent 抽屉加大而改它。 */
+  --drawer-w:min(440px,42vw);
+  /* R13：Agent 抽屉专用宽度。桌面上一档放宽到 600px，手机上由 mobile.css 覆盖成 100vw。 */
+  --agent-w:clamp(440px,42vw,600px);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -26,7 +30,7 @@ button{cursor:pointer}
 
 /* 外框：侧栏 + 主区 + Agent 抽屉 */
 .app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);min-height:100vh;transition:padding-right .22s}
-body.dw-open .app{padding-right:var(--drawer-w)}
+body.dw-open .app{padding-right:var(--agent-w)}
 .side{position:sticky;top:0;height:100vh;overflow:auto;background:var(--side);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:1px}
 .brand{font-weight:800;font-size:16px;padding:2px 10px 14px;display:flex;align-items:center;gap:8px}
 .brand i{width:10px;height:10px;border-radius:50%;background:var(--sig);box-shadow:0 0 0 3px #fff}

@@ -132,12 +132,19 @@
   .fab button[data-act=quick-note]{font-size:0;width:52px;height:52px;padding:0;border-radius:50%;background:var(--card);border-color:var(--line);box-shadow:var(--float)}
   .fab button[data-act=quick-note]::before{content:"＋";font-size:28px;line-height:50px;color:var(--accent)}
 
-  /* Agent：半透明、可拖动的浮窗；背景页面仍可操作和复制 */
-  .dw{top:auto;left:8px;right:8px;bottom:calc(78px + env(safe-area-inset-bottom));width:auto;max-width:520px;margin:0 auto;height:min(56vh,500px);border:1px solid var(--line);border-radius:18px;
+  /* Agent：半透明、可拖动的浮窗；背景页面仍可操作和复制。R12 起点抽屉外部 / 外部滚动 / 路由切换即收起。 */
+  /* R13：高度 56vh → min(78vh,720px)。vh 在 iOS Safari 按大视口算会把抽屉顶出屏幕上半部分，
+     于是「点抽屉外部关闭」只剩底部 96px 窄带、R12 等于半失效；支持 dvh 的浏览器吃后两行，不支持的吃前两行。顺序不能反。 */
+  .dw{top:auto;left:8px;right:8px;bottom:calc(78px + env(safe-area-inset-bottom));width:auto;max-width:520px;margin:0 auto;
+    height:min(78vh,720px);max-height:calc(100vh - 96px);height:min(78dvh,720px);max-height:calc(100dvh - 96px);
+    border:1px solid var(--line);border-radius:18px;
     background:color-mix(in srgb,var(--card) 84%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);box-shadow:var(--float);
-    transform:translate(var(--dx,0px),var(--dy,0px));z-index:50;overflow:hidden}
+    /* R13：overflow:hidden 会裁掉输入法候选框（它是浏览器 UI，不受元素裁剪影响但会被祖先裁剪区挡住），改 visible。
+       圆角靠 .dw-h 与 .inb 自己补，见下面两条。 */
+    transform:translate(var(--dx,0px),var(--dy,0px));z-index:50;overflow:visible}
   .dw.moving{box-shadow:0 14px 40px rgba(30,42,53,.28)}
-  .dw-h{touch-action:none;cursor:grab;padding:8px 10px 8px 14px;min-height:46px}
+  .dw-h{touch-action:none;cursor:grab;padding:8px 10px 8px 14px;min-height:46px;border-radius:18px 18px 0 0}
+  .dw>.inb:last-of-type{border-radius:0 0 18px 18px}
   .dw.min{height:auto}.dw.min>:not(.dw-h){display:none}
   .dw .msgs,.dw .inb,.dw .dtabs,.dw .mem{background:transparent}
   .dw .dctx{max-height:30vh;overflow:auto}
