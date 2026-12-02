@@ -167,7 +167,10 @@ function srcHtml(m) {
   if (!Array.isArray(m.src)) return tag;
   if (!m.src.length) return `${tag}<span class="msrc">没有引用你的资料，以下是通用知识</span>`;
   const one = x => { const h = srcHref(x), lab = `<span>${SRC_LABEL[x.t]}</span>「${esc(x.title)}」`;
-    return h ? `<a href="${esc(h)}"${x.t === 'news' ? ' target="_blank" rel="noopener"' : ' data-act="agent-close"'}>${lab}</a>` : lab; };
+    // R11：资讯来源改走站内阅读面板（rd-link 在 reader.js 里全局注册，这里不用 import）。
+    // data-src 故意省略：rd-link 会把它当「来源」写进资讯记录，硬编码一个中文串会污染数据。
+    if (x.t === 'news') { const t = (M.findItem(x.id) || {}).t || ''; return h ? `<a href="${esc(h)}" target="_blank" rel="noopener" data-act="rd-link" data-t="${esc(t)}">${lab}</a>` : lab; }
+    return h ? `<a href="${esc(h)}" data-act="agent-close">${lab}</a>` : lab; };
   return `${tag}<span class="msrc"><span>参考了：</span>${m.src.map(one).join('、')}</span>`;
 }
 
@@ -670,7 +673,7 @@ async function renderDrawer() {
   dw().innerHTML = `<div class="dw-h"><h3>学习 Agent</h3><span class="aitag" title="你正在和 AI 交流，回答由模型生成">AI</span><span class="fnt small dw-ti">${esc(CUR.title)}</span>
       <button class="x mn" data-act="agent-min" aria-label="收小" title="收小，只留标题栏">–</button><button class="x" data-act="agent-close" aria-label="收起">×</button></div>${tabs}
     <details class="dctx"${ctxOpen ? ' open' : ''}><summary>上下文<em>${pills.length}${src.length ? ` · 原文 ${src.length}` : ''}</em></summary>
-    ${src.length ? `<div class="dsrc">${src.map((n, i) => `<a href="${esc(n.u)}" target="_blank" rel="noopener" title="${esc(n.u)}">${src.length > 1 ? `【${i + 1}】` : '原文：'}${esc(n.t.slice(0, 60))} ↗</a>`).join('')}</div>` : ''}
+    ${src.length ? `<div class="dsrc">${src.map((n, i) => `<a href="${esc(n.u)}" target="_blank" rel="noopener" data-act="rd-link" data-t="${esc(n.t)}" data-src="${esc(n.src || '')}" title="先在面板里看摘要，再决定读不读原文：${esc(n.u)}">${src.length > 1 ? `【${i + 1}】` : '原文：'}${esc(n.t.slice(0, 60))} ↗</a>`).join('')}</div>` : ''}
     <div class="mem">它会看到：${pills.map(x => `<span>${esc(x)}</span>`).join('')}<button class="btn sm gh" data-act="agent-export" title="把这次的背景整理给 ChatGPT、Claude Code、v0 等工具用">导出</button><button class="btn sm gh" data-act="agent-new" title="把这段对话整理成纪要，然后开始新话题"${MSGS.length && !busy ? '' : ' disabled'}>新话题</button></div></details>
     <div class="msgs" id="msgs" aria-live="polite">${ready ? '' : `<div class="ai"><p>${esc(block)}。</p><p><a class="btn sm acc" href="#/settings" data-act="agent-close">去设置</a></p></div>`}
       ${CUR.first && !MSGS.length ? `<div class="ai md">${md(CUR.first)}</div>` : ''}
