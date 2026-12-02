@@ -1,5 +1,6 @@
 // 安卓 App（Capacitor）专用的几处适配。网页版里这些函数什么都不做或走浏览器的默认做法。
 // 插件用 Capacitor 注入的全局对象调用，不需要打包工具。
+import { goBack } from './ui/edgeback.js';
 const C = () => globalThis.window?.Capacitor;
 export const isNative = () => !!(C() && C().isNativePlatform && C().isNativePlatform());
 const plugin = name => { const c = C(); return c && ((c.Plugins && c.Plugins[name]) || (c.registerPlugin && c.registerPlugin(name))); };
@@ -28,16 +29,12 @@ function externalLinks() {
   }, true);
 }
 
-/* ---------- 返回键：先关弹窗和侧边抽屉，再后退，最后退出 ---------- */
+/* ---------- 返回键：与手机边缘滑动共用 src/ui/edgeback.js 的 goBack（唯一实现） ---------- */
 function backButton() {
   const app = plugin('App'); if (!app) return;
-  app.addListener('backButton', ({ canGoBack }) => {
-    const d = [...document.querySelectorAll('dialog[open]')].pop();
-    if (d) { d.close(); return; }
-    if (document.body.classList.contains('dw-open')) { document.querySelector('[data-act=agent-close]')?.click(); return; }
-    const qn = document.getElementById('qn'); if (qn && !qn.hidden) { document.querySelector('[data-act=qn-close]')?.click(); return; }
-    if (location.hash && location.hash !== '#/' && (canGoBack || history.length > 1)) history.back(); else app.exitApp();
-  });
+  // 关闭顺序（dialog → Agent 抽屉 → quick-note → 历史返回 → 退出 App）在 goBack 里，
+  // 这里不再复制第二套逻辑，避免与边缘手势出现两种行为。
+  app.addListener('backButton', ({ canGoBack }) => goBack({ native: true, canGoBack, exitApp: () => app.exitApp() }));
   // 回到前台时让页面知道（同步、刷新资讯）
   app.addListener('resume', () => document.dispatchEvent(new Event('visibilitychange')));
 }

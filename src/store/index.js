@@ -77,6 +77,17 @@ export const saveUi = () => kvSet('ui', UI);
 /* ---------- 只存本地的设置（AI Key、花费记录等，不同步） ---------- */
 export const localGet = k => kvGet('local.' + k);
 export const localSet = (k, v) => kvSet('local.' + k, v);
+// 本机旧版 AI 配置的兼容别名（v3.3 起“非秘密方式”另存同步文档 aiConfig，Key 仍只在 local.ai）
+export const localAi = () => localGet('ai');
+
+/* ---------- 账号 AI 配置（同步文档 aiConfig）：只接受 schema 校验通过的非秘密值 ---------- */
+// 主键固定为 'cfg'（与 core/ai-config.js 的 AI_CONFIG_KEY 一致）
+const AI_CONFIG_KEY = 'cfg';
+export const aiConfig = () => D.aiConfig.e[AI_CONFIG_KEY] || null;
+export function putAiConfig(v) {
+  if (!validFor('aiConfig')(AI_CONFIG_KEY, v)) throw new Error('AI 配置格式不合法');
+  put('aiConfig', AI_CONFIG_KEY, v);
+}
 
 /* ---------- 导出 / 导入 ---------- */
 export function exportData() {

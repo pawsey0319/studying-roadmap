@@ -62,6 +62,24 @@ export const DOCS = {
   refs: (k, v) => refOk(k, v),
   // 资讯渠道：u<随机> → 自己加的订阅源；off.<哈希> → 关掉的内置渠道名
   channels: (k, v) => channelOk(k, v),
+  // 账号模型方式：cfg → 非秘密方式与 WebCrypto 加密的 API Key 密文，不保存明文 Key
+  // 只允许下列字段；出现 key/apiKey/secret/token/authorization 等未知字段一律拒绝。账号归属不在这里判断。
+  aiConfig: (k, v) => k === 'cfg' && isObj(v)
+    && Object.keys(v).every(x => ['v', 'accountGen', 'provider', 'model', 'endpoint', 'budget', 'keyCipher', 'updatedAt'].includes(x))
+    && v.v === 1
+    && str(v.accountGen, 80) && v.accountGen.length > 0 && !/[\u0000-\u001f\u007f]/.test(v.accountGen)
+    && ['hosted', 'modelscope', 'custom', ''].includes(v.provider)
+    && str(v.model, 120)
+    && str(v.endpoint, 500) && (!v.endpoint || /^https:\/\/[^\s"'?#]{1,480}$/.test(v.endpoint))
+    && Number.isInteger(v.budget) && v.budget >= 0 && v.budget <= 100000000
+    && (v.keyCipher == null || (isObj(v.keyCipher) && Object.keys(v.keyCipher).every(x => ['v', 'alg', 'kdf', 'iterations', 'salt', 'iv', 'ciphertext'].includes(x)) && v.keyCipher.v === 1
+      && v.keyCipher.alg === 'AES-GCM-256' && v.keyCipher.kdf === 'PBKDF2-SHA-256'
+      && v.keyCipher.iterations === 310000
+      && typeof v.keyCipher.salt === 'string' && /^[A-Za-z0-9_-]{22,64}$/.test(v.keyCipher.salt)
+      && typeof v.keyCipher.iv === 'string' && /^[A-Za-z0-9_-]{16}$/.test(v.keyCipher.iv)
+      && typeof v.keyCipher.ciphertext === 'string' && /^[A-Za-z0-9_-]{1,8192}$/.test(v.keyCipher.ciphertext)))
+    && Number.isInteger(v.updatedAt) && v.updatedAt >= 0
+    && size(v) < 12000,
   // 对学习 Agent 回答的反馈：f<随机> → {rating, reason, note, at, spec, provider, model, kind, title, excerpt, src}
   feedback: (k, v) => /^f[0-9a-z]{6,24}$/.test(k) && isObj(v) && (v.rating === 'up' || v.rating === 'down')
     && str(v.reason || '', 40) && str(v.note || '', 600) && typeof v.at === 'number' && str(v.spec || '', 40)

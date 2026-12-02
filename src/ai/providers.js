@@ -1,8 +1,12 @@
 // 模型服务商：两套接口格式覆盖全部（OpenAI 兼容 / Anthropic），都用流式输出。
 // Key 只存在本设备（store.localSet），只发给你选的服务商。
+// R7：平台模型的文案与能力判断只来自 src/core/ai-capability.js，本文件不再自造第二份说法。
+import { TRIAL_MODEL } from '../core/ai-capability.js';
+
 export const PROVIDERS = {
-  hosted: { name: '平台模型（登录后可用，有免费额度）', base: '', model: '', fmt: 'openai', price: [0, 0], models: [], hosted: true,
-    help: '由本站提供模型，不用自己注册 Key。需要先在下面“账号与云端同步”里用邮箱登录；每人每天和每月有免费次数，用完后可以换成自己的 Key。' },
+  hosted: { name: '平台 AI 服务（试验阶段）', base: '', model: '', fmt: 'openai', price: [0, 0], models: [], hosted: true,
+    // 统一文案由设置页/Agent 的 PLATFORM_AI_COPY 展示，这里只补一句平台模型名的事实说明，避免重复同一段话。
+    help: `当前由项目方提供的平台模型：${TRIAL_MODEL}（实际模型名以云端返回为准）。` },
   modelscope: { name: '魔搭 ModelScope（免费）', base: 'https://api-inference.modelscope.cn/v1', model: 'deepseek-ai/DeepSeek-V4.1-Flash', fmt: 'openai', price: [0, 0],
     models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'ZhipuAI/GLM-5.3', 'deepseek-ai/DeepSeek-V4-Flash-0731', 'MiniMax/MiniMax-M2.7'],
     help: '在 modelscope.cn 注册并绑定阿里云账号后，在“访问令牌”里创建，免费每天 2000 次。' },
@@ -15,7 +19,7 @@ export const PROVIDERS = {
   openrouter: { name: 'OpenRouter（需海外网络）', base: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-v4.1-flash', fmt: 'openai', price: [0.05, 0.2], models: ['deepseek/deepseek-v4.1-flash', 'anthropic/claude-sonnet-5.5', 'openai/gpt-6.1-sol', 'google/gemini-3.8-flash', 'openrouter/free'], help: '一个 Key 用多家模型。' },
   openai: { name: 'OpenAI（需海外网络）', base: 'https://api.openai.com/v1', model: 'gpt-6-luna', fmt: 'openai', price: [0.1, 0.5], models: ['gpt-6-luna', 'gpt-6.1-sol'], help: '' },
   anthropic: { name: 'Anthropic Claude（需海外网络）', base: 'https://api.anthropic.com/v1', model: 'claude-haiku-5.5', fmt: 'anthropic', price: [0.1, 0.5], models: ['claude-haiku-5.5', 'claude-sonnet-5.5'], help: '' },
-  custom: { name: '自定义（OpenAI 兼容接口）', base: '', model: '', fmt: 'openai', price: [0, 0], models: [], help: '填任何兼容 OpenAI Chat Completions 的地址，例如本地的 Ollama：http://localhost:11434/v1' }
+  custom: { name: '高级：自定义接口（自带 Key，仅本设备）', base: '', model: '', fmt: 'openai', price: [0, 0], models: [], help: '填任何兼容 OpenAI Chat Completions 的地址，例如本地的 Ollama：http://localhost:11434/v1' }
 };
 export const USD_CNY = 7.2;
 

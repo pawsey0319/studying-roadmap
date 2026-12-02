@@ -29,6 +29,10 @@ function cloudbase(env, key) {
   const session = (c, email) => ({ access: c.access_token, refresh: c.refresh_token, exp: Date.now() + (c.expires_in || 7200) * 1000, uid: c.sub || jwtSub(c.access_token), email });
   return {
     kind: 'cloudbase', label: '腾讯云开发', versioned: true, publicArea: true,
+    // 社交登录能力：只有后端配置显式给出 true 才算开启。实测本环境 /auth/v1/wechat、
+    // /auth/v1/oauth/wechat、/auth/v1/signin/wechat 全部 404，手机号与匿名登录返回
+    // LOGIN_TYPE_DISABLED #4045，所以这里如实写 false，前端只显示“未配置”禁用入口。
+    socialCapabilities: { wechat: false, qq: false },
     rest: base + '/v1/rdb/rest',
     restHeaders: access => hd({ authorization: 'Bearer ' + (access || key) }),
     // 邮箱验证码：发码 → 校验 → 已有账号登录 / 新账号注册（CloudBase 自带邮件代发）
@@ -67,6 +71,8 @@ function supabase(url, key) {
   const session = j => ({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id, email: j.user && j.user.email });
   return {
     kind: 'supabase', label: 'Supabase', versioned: false, publicArea: false, base,
+    // Supabase 侧同样没有可用的微信/QQ 身份源配置，未提供即禁用。
+    socialCapabilities: { wechat: false, qq: false },
     rest: base + '/rest/v1',
     restHeaders: access => hd(access),
     async sendCode(email) {

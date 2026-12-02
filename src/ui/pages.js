@@ -107,7 +107,7 @@ function tlist(L, lim, id, cut, empty) {
 export function renderLater() {
   const L = Object.entries(store.all('later')).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   return `<div class="ph"><h1>稍后读</h1><span class="mut">在手机上标记的长文和论文，回到电脑上再读</span></div>
-    <div class="card" style="margin-top:14px"><ul class="lst">${L.map(([id, x]) => `<li class="${M.isRead(id) ? 'is-read' : ''}"><a href="${esc(x.u)}" target="_blank" rel="noopener" data-act="${M.findItem(id) ? 'rd-open' : 'read'}" data-id="${id}">${esc(x.t)}</a>
+    <div class="card" style="margin-top:14px"><ul class="lst">${L.map(([id, x]) => `<li class="${M.isRead(id) ? 'is-read' : ''}"><a href="${esc(x.u)}" target="_blank" rel="noopener" data-act="rd-link" data-id="${id}" data-t="${esc(x.t)}" data-src="${esc(x.src || '')}">${esc(x.t)}</a>
       <div class="meta">${new Date(x.at).toLocaleDateString('zh-CN')}<span class="act"><button data-act="later" data-id="${id}">移出</button></span></div></li>`).join('') || '<li class="fnt">没有待读内容。资讯旁的“稍后读”会把它放到这里。</li>'}</ul></div>`;
 }
 

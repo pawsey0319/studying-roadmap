@@ -161,6 +161,7 @@ test('non-hosted and signed-out settings never request platform info', async t =
   for (const [provider, signedIn] of [['custom', true], ['hosted', false]]) {
     const ui = await setup(t, provider, signedIn); const html = await open(ui);
     assert.equal(ui.calls(), 0); assert.equal(ui.timers.size, 0);
-    if (!signedIn) assert.match(html, /先在“账号与云端同步”/);
+    // R1 之后登录入口搬到首页，设置页只提示「去首页登录」，文案随之一并更新
+    if (!signedIn) assert.match(html, /先在首页用邮箱登录/);
   }
 });

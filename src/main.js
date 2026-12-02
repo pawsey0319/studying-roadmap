@@ -35,6 +35,8 @@ import { renderChannels, loadUserNews, refreshChannels } from './ui/channels.js'
 import { applyAppearance } from './ui/appearance.js';
 import { stat } from './ui/me.js';
 import { md } from './core/md.js';
+import { deskBar, afterDeskBar } from './ui/deskbar.js';
+import { installEdgeBack } from './ui/edgeback.js';
 // 隐私政策和用户协议：content/legal/*.md，用站内的安全 Markdown 渲染
 async function renderLegal(name) {
   try { const r = await fetch(`content/legal/${name}.md`, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return `<div class="card" style="padding:16px 18px;margin-top:10px"><div class="md">${md(await r.text())}</div></div>`; }
@@ -47,9 +49,6 @@ import './ui/floatwin.js';
 /* ---------- 工作台里的工具：笔记、商机、稍后读等不再是侧栏的一级入口 ---------- */
 const DESK_TABS = [['home', '概览'], ['notes', '笔记'], ['sessions', '学习记录'], ['later', '稍后读'], ['biz', '落地与商机'], ['suggestions', '待确认'], ['method', '学习方法'], ['library', '路线库'], ['import', '导入'], ['channels', '渠道']];
 const DESK_PAGES = DESK_TABS.map(([k]) => k);
-function deskBar(page) {
-  return `<nav class="deskbar" aria-label="工作台工具"><span class="dk-t">工作台</span>${DESK_TABS.map(([k, n]) => `<a class="dk" href="${k === 'home' ? '#/' : '#/' + k}" aria-current="${page === k ? 'page' : 'false'}">${n}</a>`).join('')}</nav>`;
-}
 
 /* ---------- 路由：#/  #/t/<方向>[/news][?s=阶段]  #/r/<路线>  #/notes[/<卡片>|/s/<阶段>]  #/biz  #/import  #/settings  #/later  #/suggestions ---------- */
 function parse() {
@@ -89,8 +88,9 @@ async function render(opts = {}) {
     html = `<p class="note">这个页面出错了：${esc(e.message)}。可以先回到<a href="#/">工作台</a>，或在设置里导出备份后刷新页面。</p>`;
   }
   document.body.dataset.page = page === 'more' ? 'me' : page;
-  if (DESK_PAGES.includes(page)) html = deskBar(page) + html;
+  if (DESK_PAGES.includes(page)) html = deskBar(page, DESK_TABS) + html;
   $('#view').innerHTML = html;
+  if (DESK_PAGES.includes(page)) afterDeskBar(page);
   addBoardButtons($('#view'));
   renderNav(page, seg);
   after();
@@ -218,6 +218,9 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
   stage('显示当前页面');
   await render();
+  // 首屏 render() 与 initNative() 都完成后才绑定边缘返回手势（规格 §3.4 第 3 条）；
+  // edgeback.js 内的 bound 保证只绑定一次，网页端与 App 端都启用。
+  installEdgeBack();
   stage('完成');
   stat('o');
   // 直接打开“我的”时，统计行是在 stat('o') 之前渲染的；补一次刷新，今天才会算进“打开 N 天”

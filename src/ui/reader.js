@@ -23,8 +23,12 @@ function markRead(id) {
   document.querySelectorAll(`li[data-nid="${id}"]`).forEach(li => li.classList.add('is-read'));
 }
 
+// 条目找不到时统一的话术：标题点击只开面板，绝不因为找不到就放行外跳
+export const RD_MISSING = '这条资讯暂时找不到，已阻止跳转；请刷新资讯后重试。';
+
 export function openReader(id, { push = true } = {}) {
-  const x = M.findItem(id); if (!x) return false;
+  const x = M.findItem(id);
+  if (!x) { console.warn('[reader] missing item', id); return false; }
   if (push && STACK[STACK.length - 1] !== id) STACK.push(id);
   STACK = STACK.slice(-20);
   markRead(id);
@@ -58,7 +62,7 @@ function render(x) {
       <div class="sh" style="margin:0"><span class="r"></span></div><h2 class="rd-t">${esc(x.t)}</h2>
       <section class="rd-sum" id="rdSum" data-id="${x.id}" aria-live="polite"><p class="fnt small"><i class="spin"></i> 正在准备总结…</p></section>
       ${(x.r || []).length ? `<div class="meta">前沿路线：${x.r.slice(0, 3).map(routeTag).join('')}</div>` : ''}
-      <div class="sa"><a class="btn pri" href="${esc(x.u)}" target="_blank" rel="noopener">读原文 ↗</a>
+      <div class="sa"><a class="btn pri" href="${esc(x.u)}" target="_blank" rel="noopener" data-act="rd-source">读原文 ↗</a>
         <button class="btn acc" data-act="agent-news" data-id="${x.id}" title="让学习 Agent 深入解析：背景、论点和证据、影响、和你在学内容的关系">深度解析</button>
         ${M.news().some(n => n.id === x.id) ? `<button class="btn gh" data-act="later" data-id="${x.id}">${later ? '已在稍后读' : '稍后读'}</button>` : ''}
         <button class="btn gh" data-act="rd-note" data-id="${x.id}">记一笔</button></div>
@@ -93,22 +97,37 @@ export async function startSummary(x, { force = false } = {}) {
 }
 act('rd-resum', async el => { const x = M.findItem(el.dataset.id); if (!x) return; await clearSummary(x.id); startSummary(x, { force: true }); });
 
+// 点标题该做什么：按住 ⌘/Ctrl/Shift 或用中键时交给浏览器（新标签），否则只在站内面板里看。
+// 条目找不到也返回 blocked-missing：调用方必须阻止外跳，不能“找不到就放行”。
+export function readerClickDecision({ found, modified = false, button = 0 }) {
+  if (modified || button === 1) return 'native';
+  return found ? 'panel' : 'blocked-missing';
+}
+export function readerLinkDecision({ modified = false, button = 0, found = false }) {
+  if (modified || button === 1) return 'native';
+  return found ? 'panel' : 'blocked-missing';
+}
 act('rd-open', (el, e) => {
-  // 按住 ⌘/Ctrl 或中键：照旧直接在新标签页打开原文
-  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) { markRead(el.dataset.id); return; }
-  if (openReader(el.dataset.id)) e && e.preventDefault();
+  const decision = readerClickDecision({ found: !!M.findItem(el.dataset.id), modified: !!(e?.metaKey || e?.ctrlKey || e?.shiftKey), button: e?.button || 0 });
+  // 修饰键/中键：交给浏览器开新标签，但用户确实去读它了，仍要记已读（旧行为，不能丢）
+  if (decision === 'native') { markRead(el.dataset.id); return; }
+  e?.preventDefault();
+  if (!openReader(el.dataset.id)) toast(RD_MISSING);
 });
 act('rd-go', el => openReader(el.dataset.id));
 // 实时动态、财经快讯里的链接：不在资讯库里，临时登记后同样先在面板里看总结
 act('rd-link', (el, e) => {
-  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) return;
-  const u = el.getAttribute('href'), id = newsId(u);
-  M.addAdhoc({ id, t: el.dataset.t || u, u, src: el.dataset.src || '', d: '', s: '', k: [], r: [], via: '' });
-  if (openReader(id)) e && e.preventDefault();
+  const u = el.getAttribute('href') || '', id = newsId(u);
+  const found = !!M.findItem(id);
+  const decision = readerLinkDecision({ modified: !!(e?.metaKey || e?.ctrlKey || e?.shiftKey), button: e?.button || 0, found });
+  if (decision === 'native') return; // 浏览器默认新标签
+  e?.preventDefault(); // 成功或缺失都阻止外跳
+  if (!found) M.addAdhoc({ id, t: el.dataset.t || u, u, src: el.dataset.src || '', d: '', s: '', k: [], r: [], via: '' });
+  if (!openReader(id)) toast(RD_MISSING);
 });
 // 点标题只会打开阅读面板：即使面板出错也不能让页面直接跳到原文（读原文要点面板里的按钮）
 document.addEventListener('click', e => {
-  const a = e.target.closest && e.target.closest('a[data-act=rd-open],a[data-act=rd-link]');
+  const a = e.target.closest && e.target.closest('a[data-act="rd-open"]');
   if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) e.preventDefault();
 }, true);
 act('rd-back', () => { STACK.pop(); const id = STACK[STACK.length - 1]; if (id) openReader(id, { push: false }); });

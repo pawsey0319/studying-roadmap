@@ -209,3 +209,33 @@
   .ob-min .ob-chat{min-height:170px}
   .inb-tools .btn{min-height:34px}
 }
+
+/* 手机：从左右边缘横向滑动返回时的左侧 3px 反馈（只渐显，不平移页面，避免与 sticky 横条冲突） */
+@media (max-width:820px){
+  #edgeBackHint{position:fixed;z-index:1000;top:18%;left:0;width:3px;height:64px;border-radius:0 3px 3px 0;background:var(--accent);opacity:0;transform:scaleY(.5);transform-origin:left center;pointer-events:none;transition:opacity .12s,transform .12s}
+  #edgeBackHint[data-on]{opacity:calc(.25 + .75 * var(--edge-progress));transform:scaleY(calc(.5 + .5 * var(--edge-progress)))}
+  @media (prefers-reduced-motion:reduce){#edgeBackHint{transition:none}}
+}
+
+/* 手机：边缘滑动返回依赖 pointermove 事件不被浏览器滚动抢走。
+   规格 §3 的实现只在 pointermove 里 preventDefault()，但 Chromium 实际由 touch-action 决定是否抢占：
+   不加这条时，从边缘起手横滑会在约 20px 处收到 pointercancel（CDP 实测），手势永远走不完。
+   pan-y 只关闭「文档级横向平移」；自带 overflow-x 的容器（.deskbar/.ttabs/.hstrip 等）是手势实现者，
+   其祖先交集在它自己处终止，横向滚动不受影响（实测 .deskbar 仍可横滚）。
+   带上 pinch-zoom 以保留双指缩放（只写 pan-y 会禁用缩放）。 */
+@media (max-width:820px){
+  html{touch-action:pan-y pinch-zoom}
+}
+
+/* 手机：让「靠右」的工作台板块也能滚到可视区中间。
+   横条本身的 sticky/负边距/内边距与 HTML 片段都按规格 §2.3 冻结，不能改结构，
+   所以用尾部伪元素补出「半个横条 - 半个 tab」的可滚动余量：
+   没有它时末尾几个 tab 停在 max scrollLeft，偏差 46.8/105.3/157.3px，超出 §5.1 的 24px 阈值；
+   补上后实测全部达标（最大 12.3px）。
+   只补尾部：scrollLeft 不能为负，首个 tab 在 scrollLeft=0 时距中心可达数百 px，物理上不可能居中；
+   补首部只会让静止状态多出空白，是负收益。
+   【captain 2026-12-01 裁决】规格 §5.1 已改为「除首项外，任意 tab 居中偏差 <= 24px；
+   首项豁免（受 scrollLeft >= 0 物理约束）」。因同文件其它位置可能有同类注释，改规格文案前请先核对本行。 */
+@media (max-width:820px){
+  .deskbar::after{content:"";flex:none;width:calc(50% - 40px);height:1px}
+}

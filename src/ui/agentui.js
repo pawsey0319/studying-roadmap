@@ -6,7 +6,8 @@ import { md } from '../core/md.js';
 import { uid, hash } from '../core/ids.js';
 import { chat, cost, PROVIDERS, transcribe, understandAudio, audioBudget } from '../ai/providers.js';
 import * as cloud from '../store/cloud.js';
-import { audioCapabilities } from '../ai/capabilities.js';
+import { audioCapability, imageCapability } from '../core/ai-capability.js';
+import { sanitizeLocalAi, accountGeneration, localSaveToSync } from '../core/ai-config.js';
 
 import { createVoiceController } from '../core/voice.js';
 import { recordingToWav } from '../core/wav.js';
@@ -37,7 +38,30 @@ export async function aiCfg() {
   c = c || (cloud.hostedAI() ? { provider: 'hosted', model: '', key: '', budget: 0 } : { provider: 'modelscope', model: PROVIDERS.modelscope.model, key: '', budget: 30 });
   return c.provider === 'hosted' ? { ...c, endpoint: cloud.aiEndpoint } : c;
 }
-export const saveCfg = c => { const { endpoint, ...rest } = c; return store.localSet('ai', rest); };
+// 保存 AI 配置：先写本机（离线也成功），已登录时再“尽力”把非秘密的模型方式写进账号同步文档。
+// 返回 { saved, synced, error }：调用方可用它提示“已同步 / 仅本机 / 云端失败”，老调用方忽略返回值也兼容。
+// 硬约束（R2）：本函数从不产生明文 Key 字段；Key 只在 local.ai，同步文档只放 provider/model/endpoint/budget。
+export const saveCfg = async c => {
+  const { endpoint, ...rest } = c;
+  const saved = await store.localSet('ai', rest);
+  let synced = false, error = '';
+  try {
+    const bind = typeof cloud.accountBinding === 'function' ? cloud.accountBinding() : null;
+    if (bind && cloud.signedIn()) {
+      // 快照必须在任何 await 之前取：await 之后账号可能已经登出/换人，凭这份快照交给 writeAiConfig 的 check() 拦下。
+      const snap = cloud.captureBinding();
+      const gen = await accountGeneration(bind.backend, bind.uid);
+      // 自带 Key 的服务商在本地用 base 存地址（hosted 的 endpoint 是取令牌的函数），同步文档的字段名是 endpoint；
+      // 只有字符串才保留，非 https 地址会被 sanitizeLocalAi 丢掉。
+      const endpointStr = rest.endpoint || rest.base || (typeof endpoint === 'string' ? endpoint : '');
+      const clean = sanitizeLocalAi({ ...rest, endpoint: endpointStr });
+      const prev = typeof store.aiConfig === 'function' ? store.aiConfig() : null;
+      cloud.writeAiConfig(snap, localSaveToSync({ clean, gen, prev, now: Date.now() }));
+      synced = true;
+    }
+  } catch (e) { error = (e && e.message) || String(e) || '同步失败'; }
+  return { saved, synced, error };
+};
 // 能不能调用；不能时返回原因
 export function aiBlock(cfg) {
   if (cfg.provider === 'hosted') return !cloud.hostedAI() ? '这个网站没有提供平台模型，请在设置里换一个服务商' : !cloud.signedIn() ? '平台模型需要先登录：设置 → 账号与云端同步' : '';
@@ -228,13 +252,161 @@ async function addImage(file) {
 }
 // 两路输入：模式在按下时固定；取消、切话题、关闭均释放麦克风与请求。
 let DIRECT_VOICE = false;
+/* ---------- R4：发送按钮短按发文本 / 长按发语音 ----------
+   能力判定只认 R7 的唯一真相 src/core/ai-capability.js（生产恒 ok:false），本文件不复制判断逻辑。 */
+const HOLD_MS = 300, MOVE_CANCEL_PX = 12, SLIDE_CANCEL_PX = 80;
+const PENDING = 'PENDING', RECORDING = 'RECORDING';
+
+// 从状态机抽出的纯函数：只看入参，不碰 DOM、媒体 API 或全局状态，便于 tests/v33-agentui.test.js 直接断言。
+// 返回 text（短按发文本）/ voice（开始录音或继续录音）/ blocked（能力不可用，不申请麦克风）/ cancel（取消）。
+// moved 由调用方按当前阶段的阈值算好再传（PENDING 12px、RECORDING 80px）。
+export function holdDecision({ elapsed = 0, moved = false, state = PENDING, audioOk = false } = {}) {
+  if (moved) return 'cancel';
+  if (state === RECORDING) return 'voice';   // 录音中未触发取消：继续按着，松手释放由调用方处理
+  if (state !== PENDING) return 'ignore';    // IDLE/其它：没有任何动作
+  if (elapsed >= HOLD_MS) return audioOk ? 'voice' : 'blocked';
+  return 'text';
+}
+
+/* 状态机的可测试封装：只操作传进来的元素与回调，不直接读 window/document/媒体 API，
+   这样 tests/v33-agentui.test.js 能用假元素驱动真实时序（含 setTimeout）验证三个出口。*/
+const CLICK_GUARD_MS = 400;
+export function createHoldMachine({ sendBtn = null, form = null, audioCap, start, cancel, notify, arm, release, now = () => performance.now() } = {}) {
+  let hold = { state: 'IDLE', timer: 0, at: 0, x: 0, y: 0, pointerId: null };
+  let clickGuard = 0;
+
+  const resetHold = () => {
+    if (hold.timer) clearTimeout(hold.timer);
+    hold = { state: 'IDLE', timer: 0, at: 0, x: 0, y: 0, pointerId: null };
+    if (sendBtn) {
+      if (typeof sendBtn.removeAttribute === 'function') sendBtn.removeAttribute('data-state');
+      if (sendBtn.dataset) delete sendBtn.dataset.state;
+    }
+  };
+  // pointerdown 的 preventDefault 会吞掉触摸端补发的 click，短按由我们自己提交；
+  // 鼠标端浏览器仍会补一次 click，用这个闸门吞掉，保证“一次点按只发一条消息”。
+  const guardClick = () => {
+    if (clickGuard) clearTimeout(clickGuard);
+    clickGuard = setTimeout(() => { clickGuard = 0; }, CLICK_GUARD_MS);
+  };
+  const active = () => hold.state === PENDING || hold.state === RECORDING;
+  const samePointer = e => !e || e.pointerId == null || hold.pointerId == null || e.pointerId === hold.pointerId;
+
+  const begin = e => {
+    if (active() || !e || !e.isPrimary) return false;
+    if (e.pointerType !== 'touch' && e.pointerType !== 'mouse') return false;
+    if (typeof e.preventDefault === 'function') e.preventDefault();  // 长按不弹系统菜单、不选词
+    resetHold();                                                     // 上一次手势遗留的终态一律清掉
+    try {
+      if (sendBtn && typeof sendBtn.setPointerCapture === 'function' && e.pointerId >= 0) sendBtn.setPointerCapture(e.pointerId);
+    } catch (_) { /* 键盘路径没有真实指针 */ }
+    hold = { state: PENDING, timer: 0, at: now(), x: e.clientX || 0, y: e.clientY || 0, pointerId: e.pointerId ?? null };
+    hold.timer = setTimeout(() => {
+      if (hold.state !== PENDING) return;
+      const cap = (typeof audioCap === 'function' ? audioCap() : null) || {};
+      // 能力不可用：只提示、立刻回 IDLE，绝不申请麦克风（不调 getUserMedia / 不建 MediaRecorder / 不发音频请求）。
+      if (holdDecision({ elapsed: HOLD_MS, moved: false, state: PENDING, audioOk: !!cap.ok }) === 'blocked') {
+        if (notify) notify(cap.reason || '');
+        if (cancel) cancel();
+        resetHold();
+        return;
+      }
+      hold.state = RECORDING;
+      if (arm) arm();
+      Promise.resolve(typeof start === 'function' ? start() : null).catch(() => {});
+    }, HOLD_MS);
+    return true;
+  };
+
+  const move = e => {
+    if (!active() || !samePointer(e)) return false;
+    const dx = (e.clientX || 0) - hold.x, dy = (e.clientY || 0) - hold.y;
+    if (hold.state === PENDING) {
+      if (holdDecision({ moved: Math.abs(dx) > MOVE_CANCEL_PX || Math.abs(dy) > MOVE_CANCEL_PX, state: PENDING }) === 'cancel') {
+        resetHold();
+        return 'cancel';
+      }
+      return false;
+    }
+    if (holdDecision({ moved: Math.abs(dx) > SLIDE_CANCEL_PX || dy < -SLIDE_CANCEL_PX, state: RECORDING }) === 'cancel') {
+      resetHold();
+      if (cancel) cancel();
+      return 'cancel';
+    }
+    return false;
+  };
+
+  const end = e => {
+    if (!active() || !samePointer(e)) return 'idle';
+    const elapsed = now() - hold.at;   // 先算，再清
+    const state = hold.state;
+    if (hold.timer) clearTimeout(hold.timer);
+    guardClick();
+    if (state === RECORDING) { resetHold(); if (release) release(); return 'voice'; }
+    // PENDING 说明 300ms 的定时器还没把状态推进到录音：这就是短按，走一次普通文本提交。
+    const verdict = holdDecision({ elapsed, moved: false, state, audioOk: true });
+    resetHold();
+    if (verdict === 'text') { if (form && typeof form.requestSubmit === 'function') form.requestSubmit(); return 'text'; }
+    return 'idle';
+  };
+
+  // 吞掉浏览器在 pointerup 之后补发的 click，避免同一个点按发两条消息。
+  const onClick = e => {
+    if (!clickGuard) return false;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    return true;
+  };
+
+  return { begin, move, end, onClick, reset: resetHold, get state() { return hold.state; }, get pointerId() { return hold.pointerId; } };
+}
+
+// 图片能力：由 R7 的 imageCapability(info, local) 判定；这里只缓存结果，失败的默认是“不可用”，不读文件不发请求。
+const IMAGE_RECHECK_MS = 30000;
+const imageCap = { ok: false, reason: '', at: 0 };
+let imageCapPending = null;
+
+// 能力信息包装：复用现有 CloudBase 登录态和本机媒体配置，不由执行模型另造接口。
+async function getHostedInfo() {
+  if (!cloud.hostedAI() || !cloud.signedIn()) return { models: [], visionModels: [] };
+  try { return await cloud.aiInfo(); } catch (_) { return { models: [], visionModels: [] }; }
+}
+async function localMediaConfig() {
+  try { return (await store.localGet('ai')) || {}; } catch (_) { return {}; }
+}
+
+function applyImageCap() {
+  const label = document.querySelector('label[for="agentImg"]');
+  if (label) {
+    if (imageCap.ok) { label.removeAttribute('aria-disabled'); label.classList.remove('dis'); }
+    else { label.setAttribute('aria-disabled', 'true'); label.classList.add('dis'); }
+  }
+  const status = $('#agentStatus');
+  if (status && !voice.busy) status.textContent = imageCap.ok ? '' : imageCap.reason;
+}
+
+function refreshImageCap(force = false) {
+  if (!force && Date.now() - imageCap.at < IMAGE_RECHECK_MS) return Promise.resolve(imageCap);
+  if (imageCapPending) return imageCapPending;
+  imageCapPending = (async () => {
+    const [info, local] = await Promise.all([getHostedInfo(), localMediaConfig()]);
+    const cap = imageCapability(info, local) || {};
+    imageCap.ok = !!cap.ok; imageCap.reason = cap.reason || ''; imageCap.at = Date.now();
+    applyImageCap();
+    return imageCap;
+  })().catch(() => imageCap).finally(() => { imageCapPending = null; });
+  return imageCapPending;
+}
+
 const voice = createVoiceController({
   getUserMedia: constraints => navigator.mediaDevices.getUserMedia(constraints),
   Recorder: globalThis.MediaRecorder,
   onState: state => {
-    const status = $('#voiceStatus');
-    if (status) status.textContent = ({ idle: '按住说话；上滑或移出按钮取消', requesting: '正在请求麦克风权限…', recording: DIRECT_VOICE ? '松开发音频 · 移出取消' : '松开转文字 · 移出取消', processing: '正在处理，可取消' })[state];
-    const cancel = $('#voiceCancel'); if (cancel) cancel.hidden = state === 'idle';
+    // R4：不再有独立语音控件，状态只落在 #agentStatus（role=status）与 #agentSend[data-state]。
+    const btn = $('#agentSend');
+    if (btn) { if (state === 'requesting' || state === 'recording' || state === 'processing') btn.dataset.state = 'recording'; else btn.removeAttribute('data-state'); }
+    const status = $('#agentStatus');
+    if (status) status.textContent = ({ idle: '', requesting: '正在请求麦克风权限…', recording: DIRECT_VOICE ? '松开发送音频 · 上滑取消' : '松开转文字 · 上滑取消', processing: '正在处理，可取消' })[state] || '';
   },
   onError: e => toast(e.message || '语音失败，未发送'),
   onComplete: async (blob, meta) => {
@@ -281,9 +453,9 @@ async function startVoice() {
   let cfg;
   try { cfg = await aiCfg(); } finally { if (attempt === VOICE_ATTEMPT) VOICE_STARTING = false; }
   if (attempt !== VOICE_ATTEMPT || A()?.key !== key || !isOpen()) return;
-  const cap = audioCapabilities(cfg)[mode === 'direct_audio' ? 'directAudio' : 'dictation'];
-  if (!cap.supported) { toast(cap.reason); return; }
-  if (mode === 'direct_audio' && cap.limits?.audioMaxSeconds) toast(`当前音频模型限制：${cap.limits.audioMaxSeconds} 秒；完整提示 ${cap.limits.audioContextChars ?? '不限'} 字符；回答 ${cap.limits.audioMaxTokens ?? 2048} token，超限不会截断`);
+  // R7 统一门禁：音频能力只认 src/core/ai-capability.js 的无参 audioCapability()，不看本机配置。
+  const cap = audioCapability();
+  if (!cap.ok) { toast(cap.reason); return; }
   // 配置查询期间松手后也不能开始录音。
   if (!VOICE_HELD) return;
   await voice.start({ mode, sessionKey: key });
@@ -507,27 +679,49 @@ async function renderDrawer() {
     ${screenConsultHtml()}
     <form class="inb" id="agentForm">${ATT.length ? `<div class="att">${ATT.map((x, i) => `<span class="attc" title="${esc(x.u || '')}">${x.quote ? '“' + esc(x.quote.slice(0, 24)) + '…”' : esc(x.t.slice(0, 40))}<button type="button" data-act="att-rm" data-i="${i}" aria-label="移除">×</button></span>`).join('')}</div>` : ''}
       ${MEDIA.length ? `<div class="att media">${MEDIA.map((x, i) => `<span class="attc" title="${esc(x.name)}"><img src="${esc(x.data)}" alt="附图 ${i + 1}"><button type="button" data-act="media-rm" data-i="${i}" aria-label="移除图片">×</button></span>`).join('')}</div>` : ''}
-      <div class="inb-tools"><label class="btn sm gh" for="agentImg" title="贴一张截图或照片，让 Agent 看里面的内容">图片</label><input id="agentImg" type="file" accept="image/*" hidden>
-        <button type="button" class="btn sm gh" data-act="voice-mode" aria-pressed="${DIRECT_VOICE}">语音模式：${DIRECT_VOICE ? '开（发音频）' : '关（转文字）'}</button>
-        <button type="button" class="btn sm" id="voiceHold" style="touch-action:none;user-select:none">按住说话</button>
-        <button type="button" class="btn sm gh" id="voiceAccessible">点击开始／结束</button>
-        <button type="button" class="btn sm gh" id="voiceCancel" ${voice.busy ? '' : 'hidden'}>取消录音／请求</button>
-        <span class="fnt" id="voiceStatus" role="status">${voice.busy ? '语音处理中，可取消' : '按住说话；移出按钮取消'}</span></div>
-      <textarea id="agentIn" rows="2" placeholder="${ATT.length || MEDIA.length ? '想问什么？直接按 Enter 就是让 Agent 解析' : '说说你的情况，或者问一个问题。可以把资讯拖进来。Enter 发送，Shift+Enter 换行'}"${ready ? '' : ' disabled'}></textarea>
-      <div class="inb-r"><span class="fnt small">${busy ? '正在回答，可以切到别的话题或收起窗口，回答不会中断' : '需要时会自己去查你的笔记和资讯'}</span>
-      <button class="btn pri" id="agentSend"${ready ? '' : ' disabled'}>${busy ? '停止' : '发送'}</button></div>
+      <div class="inb-tools"><label class="btn sm gh${imageCap.ok ? '' : ' dis'}" for="agentImg" aria-label="添加图片（试验阶段按能力启用）"${imageCap.ok ? '' : ' aria-disabled="true"'}>附件</label><input id="agentImg" type="file" accept="image/*" hidden></div>
+      <textarea id="agentIn" rows="2" aria-label="给学习 Agent 的问题" autocomplete="off"${ready ? '' : ' disabled'}></textarea>
+      <div class="inb-r"><span class="fnt small" id="agentStatus" role="status"></span>
+      <button type="submit" class="btn pri" id="agentSend"${ready ? '' : ' disabled'}>${busy ? '停止' : '发送'}</button></div>
       <div class="cost">${cfg.provider === 'hosted' ? `平台模型${cfg.model ? ' · ' + esc(cfg.model) : ''} · 本月 ${u.calls} 次` : `${esc(p.name)} · ${esc(cfg.model || p.model)} · 本月 ¥${u.cny.toFixed(2)}${cfg.budget ? ` / 上限 ¥${cfg.budget}` : ''} · ${u.calls} 次`}</div></form>`;
   const box = $('#msgs'); box.scrollTop = box.scrollHeight;
   const ta = $('#agentIn'); if (keep) ta.value = keep;
   const img = $('#agentImg'); if (img) img.onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await addImage(f); } catch (er) { toast(er.message || '这张图片用不了'); } };
-  const hold = $('#voiceHold');
-  hold.onpointerdown = e => { if (!e.isPrimary || e.button !== 0 || voice.busy) return; e.preventDefault(); VOICE_HELD = true; hold.setPointerCapture(e.pointerId); startVoice().catch(e => toast(e.message)); };
-  hold.onpointerup = e => { e.preventDefault(); VOICE_HELD = false; const r = hold.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancelVoice(); else voice.release(); };
-  hold.onpointercancel = cancelVoice;
-  hold.onkeydown = e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); VOICE_HELD = true; startVoice().catch(e => toast(e.message)); } };
-  hold.onkeyup = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); VOICE_HELD = false; voice.release(); } };
-  $('#voiceCancel').onclick = cancelVoice;
-  $('#voiceAccessible').onclick = () => { if (VOICE_STARTING) { cancelVoice(); return; } if (voice.busy) { VOICE_HELD = false; voice.release(); } else { VOICE_HELD = true; startVoice().catch(e => toast(e.message)); } };
+  // R4：发送按钮短按发文本、长按发语音；不再有独立的按住说话/取消/可访问按钮。
+  // 状态机逻辑抽在 createHoldMachine()（模块级纯工厂，可被单测用假元素驱动），这里只做接线。
+  const sendBtn = $('#agentSend'), form = $('#agentForm');
+  const machine = createHoldMachine({
+    sendBtn,
+    form,
+    audioCap: audioCapability,
+    start: startVoice,
+    cancel: cancelVoice,
+    release: () => { VOICE_HELD = false; voice.release(); },
+    notify: reason => toast(reason),
+    arm: () => { sendBtn.dataset.state = 'recording'; navigator.vibrate?.(10); }
+  });
+  if (sendBtn) {
+    sendBtn.addEventListener('pointerdown', e => { if (!voice.busy && !S.busy) machine.begin(e); }, { passive: false });
+    sendBtn.addEventListener('pointermove', e => machine.move(e), { passive: false });
+    sendBtn.addEventListener('pointerup', e => machine.end(e), { passive: false });
+    sendBtn.addEventListener('pointercancel', () => { cancelVoice(); machine.reset(); });
+    // 短按已由 end() 提交过一次，这里只吞掉浏览器补发的 click，避免发两条。
+    sendBtn.addEventListener('click', e => machine.onClick(e));
+    // 键盘无障碍等价路径：Enter/Space 按下等 300ms，与触摸一致；短按同样只提交一次。
+    sendBtn.addEventListener('keydown', e => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+      e.preventDefault();
+      machine.begin({ isPrimary: true, pointerType: 'mouse', pointerId: -1, clientX: 0, clientY: 0, preventDefault() {} });
+    });
+    sendBtn.addEventListener('keyup', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      machine.end({ pointerId: machine.pointerId });
+    });
+  }
+  // 图片入口：先问 R7 能力，ok:false 只提示不读文件；ok:true 时才让浏览器打开文件选择器。
+  const imgLabel = document.querySelector('label[for="agentImg"]');
+  if (imgLabel) imgLabel.addEventListener('click', e => { if (!imageCap.ok) { e.preventDefault(); toast(imageCap.reason); } });
+  void refreshImageCap();
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#agentForm').requestSubmit(); } });
   $('#agentForm').addEventListener('submit', e => { e.preventDefault(); const T = A(); if (!T) return; if (voice.busy && !T.busy) { toast('请先结束或取消语音处理'); return; } if (T.busy) { T.ctl && T.ctl.abort(); return; } const v = ta.value.trim(); if (v || ATT.length || MEDIA.length || $('#screenInclude')?.checked) { send(T, v); } });
   if (ready && matchMedia('(min-width: 821px)').matches) setTimeout(() => ta.focus(), 30);
