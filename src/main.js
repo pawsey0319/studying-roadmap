@@ -12,7 +12,7 @@ import { initI18n, isEn, setLang } from './i18n.js';
 import { addBoardButtons } from './ui/translate.js';
 import { setupLive, loadOne } from './live.js';
 import { act, bindActs, setRender, refresh, toast, pickBar } from './ui/kit.js';
-import { renderHome } from './ui/home.js';
+import { renderHome, homeAccountHtml } from './ui/home.js';
 import { renderLearningSessions, afterLearningSessions } from './ui/learning-sessions.js';
 import { renderTrack, afterTrack } from './ui/track.js';
 import { renderRoute, renderBiz, renderSuggestions, renderLater, renderLibrary } from './ui/pages.js';
@@ -58,9 +58,23 @@ function parse() {
   const seg = path.split('/').filter(Boolean).map(decodeURIComponent);
   return { seg, q };
 }
+/* ---------- 登录门禁（R10）----------
+   未登录时任何路由只渲染登录页；登录后同一个 hash 继续可用（不改地址、不重定向）。
+   判定优先级：没接云端 → 放行本地（否则用户被永久锁死在门外）；已登录 → 放行；
+   条款页 → 放行（登录前必须能读）；其余 → 登录页。
+   纯函数：所有输入显式传入，不读模块状态，便于 Node 单测直接调用。 */
+export function gateDecision({ page, available, signedIn }) {
+  if (!available) return 'offline';
+  if (signedIn) return 'pass';
+  return page === 'legal' ? 'pass' : 'login';
+}
+
 async function render(opts = {}) {
   const { seg, q } = parse(), y = scrollY;
   const page = seg[0] || 'home';
+  // 门禁先于任何页面渲染器执行：未登录时不跑 renderSettings/renderMe 等私有页面，避免无谓读数据。
+  const gate = gateDecision({ page, available: cloud.available(), signedIn: cloud.signedIn() });
+  if (gate === 'login') { renderGate(); return; }
   let html, after = () => {};
   document.documentElement.style.setProperty('--c', '#1B2430');
   try {
@@ -87,6 +101,14 @@ async function render(opts = {}) {
     console.error(e);
     html = `<p class="note">这个页面出错了：${esc(e.message)}。可以先回到<a href="#/">工作台</a>，或在设置里导出备份后刷新页面。</p>`;
   }
+  if (gate === 'offline') {
+    // 属性必须一起写上，base.css 的 `body[data-gate=offline] .wrap>.note[data-gate-note]` 才生效。
+    document.body.dataset.gate = 'offline';
+    html = `<p class="note" data-gate-note="offline">当前版本还没有接入云端，学习数据和 AI 配置只保存在这台设备上。</p>` + html;
+  } else if (document.body.dataset.gate) {
+    // 'pass'：从登录页 / offline 回来时把标记摘掉，否则 CSS 会继续按门禁态排版。
+    delete document.body.dataset.gate;
+  }
   document.body.dataset.page = page === 'more' ? 'me' : page;
   if (DESK_PAGES.includes(page)) html = deskBar(page, DESK_TABS) + html;
   $('#view').innerHTML = html;
@@ -96,6 +118,27 @@ async function render(opts = {}) {
   after();
   pickBar();
   if (opts.keepScroll) scrollTo(0, y); else if (!q.s) scrollTo(0, 0);
+}
+
+/* 登录页外壳：只渲染一张账号卡 + 条款入口，不写导航、不留任何可操作入口。 */
+function renderGate() {
+  // 之前开着的浮层必须先收，否则登录页旁边还挂着上一位用户的阅读面板 / Agent 抽屉 / 随手记。
+  if (document.body.classList.contains('dw-open')) closeAgent();
+  if (document.body.classList.contains('rd-open')) document.querySelector('[data-act="rd-close"]')?.click();
+  if (document.body.classList.contains('qn-open')) document.querySelector('[data-act="qn-close"]')?.click();
+  document.querySelector('#obDlg[open]')?.close();
+  document.body.dataset.page = 'gate';
+  document.body.dataset.gate = 'login';
+  // 导航容器清空：未登录时不暴露方向列表与「公共区域」入口（CSS 另外再兜一层）。
+  $('#side').innerHTML = ''; $('#mtop').innerHTML = ''; $('#mnav').innerHTML = '';
+  $('#view').innerHTML = `<div class="gate" data-gate-page="login">
+    <h1 class="gate-h">我的学习路线</h1>
+    <p class="gate-lede">这个版本需要先登录，学习进度、笔记和 AI 配置才能跟着账号走。</p>
+    ${homeAccountHtml()}
+    <p class="gate-foot">登录前可以先读<a href="#/legal/terms">《用户协议》</a>和<a href="#/legal/privacy">《隐私政策》</a>。</p>
+  </div>`;
+  pickBar();
+  scrollTo(0, 0);
 }
 setRender(render);
 
@@ -238,7 +281,8 @@ async function boot() {
   setTimeout(() => sweepSessions().catch(() => {}), 3000);
   setTimeout(() => checkUpstream().then(() => { if (Object.keys(store.ui().upstream || {}).length) refresh(); }).catch(() => {}), 4000);
   // 第一次使用：开局规划（可以跳过）
-  if (!store.get('meta', 'onboarded') && !store.ui().obSeen && !location.hash.includes('settings') && new URLSearchParams(location.search).get('nostart') !== '1') setTimeout(() => openOnboard(), 400);
+  // 第一次使用：开局规划（可以跳过）；登录页上不弹，登录页只有一个任务
+  if (document.body.dataset.gate !== 'login' && !store.get('meta', 'onboarded') && !store.ui().obSeen && !location.hash.includes('settings') && new URLSearchParams(location.search).get('nostart') !== '1') setTimeout(() => openOnboard(), 400);
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative()) {
     // 旧版缓存规则会让发布后的第一次打开仍是旧代码：新的缓存程序接管时自动刷新一次
     const had = !!navigator.serviceWorker.controller;
