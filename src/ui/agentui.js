@@ -662,7 +662,41 @@ export async function resumeAgent() {
   return openAgent('free');
 }
 // 收起抽屉不会打断正在生成的回答，也不会清掉对话
-export function closeAgent() { drawerIntents.invalidate(); cancelVoice(); window.speechSynthesis?.cancel(); void stopScreenConsult().catch(() => {}); document.body.classList.remove('dw-open'); if (dw()) dw().hidden = true; }
+export function closeAgent() { drawerIntents.invalidate(); cancelVoice(); stopPlatformSpeak(); window.speechSynthesis?.cancel(); void stopScreenConsult().catch(() => {}); document.body.classList.remove('dw-open'); if (dw()) dw().hidden = true; }
+
+/* ---------- R12：点抽屉外部 / 外部滚动 / 路由切换即收起 ----------
+   三种触发最终都收敛到既有的 closeAgent()，不新增第二条关闭路径。
+   判定抽成纯函数，便于 Node 单测直接驱动，不用起 DOM。 */
+// 点这些动作打开抽屉时，点击事件本身不该把刚开出来的抽屉关掉（否则“先关后开”闪一下）。
+export const DRAWER_OPENER_ACTIONS = Object.freeze(['agent-open', 'agent-free', 'agent-news', 'agent-route', 'agent-track']);
+export function drawerDismissDecision({ inside = false, dialogOpen = false, opener = false, open = false } = {}) {
+  if (!open) return 'ignore';
+  if (inside) return 'ignore';
+  if (dialogOpen) return 'ignore';
+  if (opener) return 'ignore';
+  return 'close';
+}
+const drawerOpen = () => !!(dw() && !dw().hidden && document.body.classList.contains('dw-open'));
+function drawerEventContext(target) {
+  const el = target && target.closest ? target : null;
+  const openerEl = el && el.closest('[data-act]');
+  return {
+    inside: !!(el && el.closest('#dw')),
+    // 动作元素自己可能就在抽屉外（悬浮按钮、导航栏），点它等于“我要打开”，不能先关。
+    opener: !!(openerEl && DRAWER_OPENER_ACTIONS.includes(openerEl.dataset.act)),
+    dialogOpen: !!document.querySelector('dialog[open]'),
+    open: drawerOpen()
+  };
+}
+function maybeDismiss(e) {
+  if (drawerDismissDecision(drawerEventContext(e && e.target)) === 'close') closeAgent();
+}
+// 捕获阶段：kit.js 的 bindActs 在冒泡阶段 preventDefault，等到冒泡就太晚了。
+document.addEventListener('pointerdown', maybeDismiss, true);
+// wheel / touchmove 必须 passive，否则会拖住滚动手感（Chrome 会对非 passive 的 wheel 报干预警告）。
+document.addEventListener('wheel', maybeDismiss, { capture: true, passive: true });
+document.addEventListener('touchmove', maybeDismiss, { capture: true, passive: true });
+window.addEventListener('hashchange', () => { if (drawerOpen()) closeAgent(); });
 
 // 抽屉上方的标签：最近 6 小时里聊过的话题，和正在生成的
 async function tabsHtml() {
