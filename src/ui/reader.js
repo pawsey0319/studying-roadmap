@@ -29,6 +29,10 @@ export const RD_MISSING = '这条资讯暂时找不到，已阻止跳转；请�
 export function openReader(id, { push = true } = {}) {
   const x = M.findItem(id);
   if (!x) { console.warn('[reader] missing item', id); return false; }
+  // 阅读面板与 Agent 抽屉同侧同宽，z-index 39 < 40；开面板前先收起 Agent，
+  // 与 agentui.js:610「开 Agent 时先收阅读面板」互为镜像。用 .click() 走 act('agent-close')
+  // → closeAgent()，不新增第二条关闭路径。放在确认能打开之后再关，避免条目缺失时白关一次。
+  if (document.body.classList.contains('dw-open')) document.querySelector('[data-act=agent-close]')?.click();
   if (push && STACK[STACK.length - 1] !== id) STACK.push(id);
   STACK = STACK.slice(-20);
   markRead(id);
@@ -99,13 +103,24 @@ act('rd-resum', async el => { const x = M.findItem(el.dataset.id); if (!x) retur
 
 // 点标题该做什么：按住 ⌘/Ctrl/Shift 或用中键时交给浏览器（新标签），否则只在站内面板里看。
 // 条目找不到也返回 blocked-missing：调用方必须阻止外跳，不能“找不到就放行”。
-export function readerClickDecision({ found, modified = false, button = 0 }) {
+function rdDecide({ modified, button, found }) {
   if (modified || button === 1) return 'native';
   return found ? 'panel' : 'blocked-missing';
 }
+export function readerClickDecision({ found, modified = false, button = 0 }) {
+  return rdDecide({ modified, button, found });
+}
 export function readerLinkDecision({ modified = false, button = 0, found = false }) {
-  if (modified || button === 1) return 'native';
-  return found ? 'panel' : 'blocked-missing';
+  return rdDecide({ modified, button, found });
+}
+// 捕获阶段必须拦住的资讯类动作（只有这三个；rd-source 是唯一合法外跳，绝不在内）。
+export const RD_GUARD_SEL = 'a[data-act="rd-open"],a[data-act="rd-link"],a[data-act="rd-go"]';
+export function shouldInterceptInCapture({ act, modified = false, button = 0 }) {
+  if (act !== 'rd-open' && act !== 'rd-link' && act !== 'rd-go') return false;
+  // 直接复用上面的判定内核：found 传 true 表示“这条链接本身是可读的”，
+  // 于是 'panel' / 'blocked-missing' 都等于“要拦”，只有 'native' 放行。
+  // 这样捕获层与冒泡层共用同一套规则，不会出现两套互相矛盾的判断。
+  return rdDecide({ modified, button, found: true }) !== 'native';
 }
 act('rd-open', (el, e) => {
   const decision = readerClickDecision({ found: !!M.findItem(el.dataset.id), modified: !!(e?.metaKey || e?.ctrlKey || e?.shiftKey), button: e?.button || 0 });
@@ -129,6 +144,14 @@ act('rd-link', (el, e) => {
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-act="rd-open"]');
   if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) e.preventDefault();
+}, true);
+// 第二道兜底（v3.4 R11）：rd-link / rd-go 也必须在捕获阶段就被拦住。
+// 上面那个块只认 rd-open，且它是 tests/v33-news.test.js 逐字钉住的（不得修改）；
+// 这里的块把三种资讯动作一起兜住，避免 rd-link 只靠冒泡阶段的 preventDefault（会漏）。
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest(RD_GUARD_SEL);
+  if (!a) return;
+  if (shouldInterceptInCapture({ act: a.dataset.act, modified: !!(e.metaKey || e.ctrlKey || e.shiftKey), button: e.button || 0 })) e.preventDefault();
 }, true);
 act('rd-back', () => { STACK.pop(); const id = STACK[STACK.length - 1]; if (id) openReader(id, { push: false }); });
 act('rd-close', () => closeReader());
