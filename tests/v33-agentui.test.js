@@ -35,6 +35,9 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') def('requestAnimati
 if (typeof globalThis.getComputedStyle === 'undefined') def('getComputedStyle', () => ({ getPropertyValue: () => '' }));
 
 const { holdDecision, createHoldMachine } = await import('../src/ui/agentui.js');
+// R18：能力不可用的原因改为「语音转写未开放」的专属文案，不再复用图片文案；
+// 这里直接引用生产常量，避免测试里留一份会过期的字符串副本。
+const { TOOL_REASON } = await import('../src/core/ai-capability.js');
 
 test('R4 短按（<300ms）只发文本', () => {
   assert.equal(holdDecision({ elapsed: 299, moved: false, state: 'PENDING' }), 'text');
@@ -81,7 +84,7 @@ const fakeBtn = () => ({
   addEventListener() {}
 });
 const ev = (over = {}) => ({ isPrimary: true, pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 100, preventDefault() {}, ...over });
-function rig({ audioOk = false, reason = '试验阶段仅 DeepSeek V4.1 Flash，图片与音频暂不可用' } = {}) {
+function rig({ audioOk = false, reason = TOOL_REASON.asr } = {}) {
   const calls = { submit: 0, start: 0, cancel: 0, release: 0, arm: 0, notify: [] };
   const btn = fakeBtn();
   const m = createHoldMachine({
@@ -113,7 +116,7 @@ test('R4 时序：长按 340ms 且能力不可用 → 提示 + 回 IDLE + 零麦
   m.begin(ev());
   await sleep(340);
   assert.equal(calls.start, 0, 'ok:false 时不得调用 voice.start（即不调 getUserMedia）');
-  assert.deepEqual(calls.notify, ['试验阶段仅 DeepSeek V4.1 Flash，图片与音频暂不可用']);
+  assert.deepEqual(calls.notify, [TOOL_REASON.asr]);
   assert.equal(m.state, 'IDLE', '能力不可用后必须回到 IDLE，不能卡在 BLOCKED 之类的非 IDLE 终态');
   assert.equal(btn.dataset.state, undefined);
   assert.equal(m.end(ev()), 'idle');
