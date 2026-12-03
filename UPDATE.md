@@ -121,4 +121,4 @@
 - 公共区域第一版只读：`config.json` 写 `"publicWrite": true` 才显示“公开我的路线或笔记”。
 - 隐私政策和用户协议：`content/legal/*.md`，上线前把空白处填好并请律师审定。
 - 溢出检查：`python3 tools/check_layout.py`（需要 `pip install playwright` 和 `python3 -m playwright install chromium`）。
-- 安卓版本号是 `<大版本>.<运行编号>`（第一版 `3.1.x`，v3.2 起 `3.2.x`，v3.3 起 `3.3.x`），打标签用 `v3.3.0` 这样的格式；`versionCode` 始终等于 GitHub Actions 的运行编号，只能递增，所以回退安卓版本要打新标签重新出包，不能退回旧包。
+- 安卓版本号是 `<大版本>.<运行编号>`（第一版 `3.1.x`，v3.2 起 `3.2.x`，v3.3 起 `3.3.x`，v3.4 起 `3.4.x`），打标签用 `v3.4.0` 这样的格式；`versionCode` 始终等于 GitHub Actions 的运行编号，只能递增，所以回退安卓版本要打新标签重新出包，不能退回旧包。
