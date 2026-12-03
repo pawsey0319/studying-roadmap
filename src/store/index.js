@@ -89,7 +89,7 @@ export const localAi = () => localGet('ai');
 /* ---------- 账号 AI 配置（同步文档 aiConfig）：只接受 schema 校验通过的非秘密值 ---------- */
 // 主键固定为 'cfg'（与 core/ai-config.js 的 AI_CONFIG_KEY 一致）
 const AI_CONFIG_KEY = 'cfg';
-export const aiConfig = () => D.aiConfig.e[AI_CONFIG_KEY] || null;
+export const aiConfig = () => (D.aiconfig && D.aiconfig.e ? D.aiconfig.e[AI_CONFIG_KEY] : null) || null;
 export function putAiConfig(v) {
   if (!validFor('aiconfig')(AI_CONFIG_KEY, v)) throw new Error('AI 配置格式不合法');
   put('aiconfig', AI_CONFIG_KEY, v);

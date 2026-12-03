@@ -44,3 +44,14 @@ test('同步文档名与 docs 表约束一致，且键名不会退回大写写�
   }
   assert.ok(!names.includes('aiConfig'), '旧名 aiConfig 含大写，必须保持为 aiconfig');
 });
+
+// 改名时最容易漏的是「对象属性访问」：D.aiConfig 在改名后是 undefined，
+// 一旦有人调用 store.aiConfig() 就会抛 TypeError，而纯函数测试不会碰到这段。
+test('store 的 aiConfig 读取器使用新键且不会因缺键抛错', async () => {
+  const src = await readFile(new URL('../src/store/index.js', import.meta.url), 'utf8');
+  assert.ok(!/D\.aiConfig\b/.test(src), 'D.aiConfig 已不存在，必须用 D.aiconfig');
+  assert.ok(/D\.aiconfig/.test(src), '应通过 D.aiconfig 读取');
+  // 读取器必须对「文档还没建」的情况返回 null，而不是抛错
+  const line = src.split('\n').find(l => l.startsWith('export const aiConfig'));
+  assert.ok(line && /\|\| null\s*;?$/.test(line.trim()), 'aiConfig 读取器应对缺键返回 null');
+});
