@@ -122,3 +122,4 @@
 - 隐私政策和用户协议：`content/legal/*.md`，上线前把空白处填好并请律师审定。
 - 溢出检查：`python3 tools/check_layout.py`（需要 `pip install playwright` 和 `python3 -m playwright install chromium`）。
 - 安卓版本号是 `<大版本>.<运行编号>`（第一版 `3.1.x`，v3.2 起 `3.2.x`，v3.3 起 `3.3.x`，v3.4 起 `3.4.x`），打标签用 `v3.4.0` 这样的格式；`versionCode` 始终等于 GitHub Actions 的运行编号，只能递增，所以回退安卓版本要打新标签重新出包，不能退回旧包。
+- **写标签说明必须带 `--cleanup=verbatim`**：`git tag -a -m "…"` 和 `git tag -a -F 文件` 默认会像 commit message 一样把 `#` 开头的行当注释删掉，Markdown 的 `## 回退入口` 这类标题会整行消失（v3.3.0、v3.4.0 都中过）。正确写法：`git tag -a v3.4.0 --cleanup=verbatim -F 说明文件`，打完用 `git tag -l --format='%(contents)' v3.4.0 | grep -c '^##'` 核一下标题数。
