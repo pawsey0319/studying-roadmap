@@ -138,3 +138,13 @@ test('index.html 已由 captain 接入 sessions.css，且不破坏缓存与 boot
   assert.ok(sw.includes("'lh-v3-19'"), 'sw.js 的 VER 应为 v3.4 发布值');
   assert.ok(sw.includes("src/css/sessions.css"), 'SHELL 必须包含 sessions.css 才能离线打开学习记录页');
 });
+
+// v3.4 手机端登录 UI 重做：account.css 必须接入页面与离线清单，否则登录表单会退回未加样式的原始控件。
+test('index.html 与 sw.js 已接入 account.css', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('src/css/account.css'), 'account.css 必须已接入 index.html');
+  // 必须排在 theme.css 之前，让主题变量覆盖到它
+  assert.ok(html.indexOf('src/css/account.css') < html.indexOf('src/css/theme.css'), 'account.css 应排在 theme.css 之前');
+  const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(sw.includes('src/css/account.css'), 'SHELL 必须包含 account.css 才能离线打开登录页');
+});

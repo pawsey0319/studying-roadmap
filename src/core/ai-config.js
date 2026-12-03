@@ -88,7 +88,7 @@ export function localSaveToSync({ clean, gen, prev, now } = {}) {
 
 /**
  * 把云端 aiConfig 恢复成可展示的非秘密配置；代际不符或版本不认识时拒绝。
- * @param {object|null} remote 已通过 validFor('aiConfig') 的云端值
+ * @param {object|null} remote 已通过 validFor('aiconfig') 的云端值
  * @param {string} accountGen 当前账号代际
  * @returns {object|null}
  */

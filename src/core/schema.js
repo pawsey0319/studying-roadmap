@@ -64,7 +64,9 @@ export const DOCS = {
   channels: (k, v) => channelOk(k, v),
   // 账号模型方式：cfg → 非秘密方式与 WebCrypto 加密的 API Key 密文，不保存明文 Key
   // 只允许下列字段；出现 key/apiKey/secret/token/authorization 等未知字段一律拒绝。账号归属不在这里判断。
-  aiConfig: (k, v) => k === 'cfg' && isObj(v)
+  // 文档名必须匹配数据库约束 ^[a-z]{2,20}$（cloudbase/schema.sql:13、supabase/schema.sql:9）。
+  // 原名 aiConfig 含大写 C，每次推送都被 PostgreSQL 判 23514 docs_name_check → 整个同步 400 失败。
+  aiconfig: (k, v) => k === 'cfg' && isObj(v)
     && Object.keys(v).every(x => ['v', 'accountGen', 'provider', 'model', 'endpoint', 'budget', 'keyCipher', 'updatedAt'].includes(x))
     && v.v === 1
     && str(v.accountGen, 80) && v.accountGen.length > 0 && !/[\u0000-\u001f\u007f]/.test(v.accountGen)

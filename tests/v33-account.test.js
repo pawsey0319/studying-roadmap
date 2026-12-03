@@ -57,7 +57,7 @@ async function home() {
     writeAiConfig: (c, value) => {
       if (!c || c.generation !== state.gen) throw new Error('账号或后端已改变，请重试');
       if (!state.sess) throw new Error('登录已过期，为保护账号数据请重新登录。');
-      state.writes.push({ uid: state.sess.uid, value, valid: validFor('aiConfig')(AI_CONFIG_KEY, value) });
+      state.writes.push({ uid: state.sess.uid, value, valid: validFor('aiconfig')(AI_CONFIG_KEY, value) });
     },
     sendCode: async addr => { state.sendCalls++; return state.sendImpl ? state.sendImpl(addr) : { email: addr }; },
     verify: async code => {
@@ -154,8 +154,8 @@ test('sanitizeLocalAi strips secrets from sync payload', () => {
 
 /* ---------- 2. schema：合法值通过，越界/未知字段拒绝 ---------- */
 test('schema accepts bounded aiConfig and rejects malformed values', () => {
-  const valid = validFor('aiConfig');
-  assert.equal(DOC_NAMES.includes('aiConfig'), true, 'aiConfig 必须在同步文档清单里');
+  const valid = validFor('aiconfig');
+  assert.equal(DOC_NAMES.includes('aiconfig'), true, 'aiConfig 必须在同步文档清单里');
   assert.equal(valid(AI_CONFIG_KEY, BASE), true);
   assert.equal(valid('cfg', { ...BASE, accountGen: 'a' }), true, '短代际串也接受（只做长度/字符边界）');
   assert.equal(valid('cfg', { ...BASE, accountGen: '' }), false);
@@ -251,7 +251,8 @@ test('homeAccountHtml exposes visible login and disabled social states', async (
   state.avail = true;
   const out = mod.homeAccountHtml();
   assert.equal(out.includes('登录后同步你的学习进度'), true);
-  assert.equal(out.includes('邮箱验证码登录后，进度、笔记和非秘密 AI 配置可在其他设备恢复。API Key 只在本设备保存，不会上传。'), true);
+  // v3.4 重设计：说明文案改成更短的一句（含义不变：进度/笔记/非秘密配置随账号，Key 只留本机）
+  assert.equal(out.includes('现在只看得到本机数据；登录后进度、笔记和非秘密 AI 配置能在其他设备恢复。API Key 只留本机，不会上传。'), true);
   assert.equal(out.includes('data-act="home-login"'), true, '首屏必须有邮箱登录入口');
   assert.equal(out.includes('微信登录暂未配置：请管理员在云开发控制台和微信开放平台完成配置；当前可用邮箱验证码登录。'), true);
   assert.equal(out.includes('QQ 登录暂未配置：请管理员在云开发控制台和QQ 互联完成配置；当前可用邮箱验证码登录。'), true);
@@ -266,8 +267,10 @@ test('homeAccountHtml exposes visible login and disabled social states', async (
   // 已登录
   h.signIn('A');
   const on = mod.homeAccountHtml();
-  assert.equal(on.includes('已登录并同步'), true);
-  assert.equal(on.includes('当前账号：A@test。配置和学习数据按账号隔离。'), true);
+  // m11580：首页不再出现「已登录并同步」这类状态宣告，标题直接显示账号
+  assert.equal(on.includes('已登录并同步'), false, '首页不得再显示「已登录并同步」（用户 m11580 明确要求）');
+  assert.equal(on.includes('A@test'), true, '标题应显示当前账号');
+  assert.equal(on.includes('配置和学习数据按账号隔离。'), true);
   assert.equal(on.includes('data-act="home-sync"'), true);
   assert.equal(on.includes('data-act="home-out"'), true);
 
@@ -320,7 +323,7 @@ test('email flow guards duplicate send and verify errors', async () => {
   first.resolve({ email: 'me@example.com' });
   await settle(20);
   assert.equal(mod.homeAccountState().step, 'code');
-  assert.equal(mod.homeAccountHtml().includes('验证码已发到该邮箱，通常几分钟内到达。'), true);
+  assert.equal(mod.homeAccountHtml().includes('验证码已发到 me@example.com，通常几分钟内到达。'), true);
   assert.equal(state.sendImpl = null, null);
 
   // 发送失败：指定文案 + 保留邮箱
@@ -460,7 +463,7 @@ test('optional API key encryption is opt-in and never part of login', async () =
   assert.match(cipher.salt, /^[A-Za-z0-9_-]{22}$/);
   assert.match(cipher.iv, /^[A-Za-z0-9_-]{16}$/);
   assert.equal(JSON.stringify(cipher).includes(OPT), false, '密文不可包含明文 Key');
-  assert.equal(validFor('aiConfig')(AI_CONFIG_KEY, { ...BASE, keyCipher: cipher }), true, '密文必须能被 schema 接受');
+  assert.equal(validFor('aiconfig')(AI_CONFIG_KEY, { ...BASE, keyCipher: cipher }), true, '密文必须能被 schema 接受');
   assert.equal(await decryptApiKey(cipher, 'correct horse battery staple'), OPT);
   await assert.rejects(decryptApiKey(cipher, 'wrong passphrase 123'), e => {
     assert.equal(String(e.message).includes(OPT), false, '错误提示不得泄漏 Key');

@@ -136,41 +136,61 @@ export function resetHomeAccount() {
   HOME_ACCOUNT.step = 'idle'; HOME_ACCOUNT.email = ''; HOME_ACCOUNT.busy = false;
   HOME_ACCOUNT.msg = ''; HOME_ACCOUNT.msgErr = false; HOME_ACCOUNT.pendingSwitch = '';
 }
+// 手机端登录 UI（v3.4 重设计）。设计意图：
+// 1) 主行动唯一且显眼（邮箱验证码），微信/QQ 收成一行次级按钮，不再各占一行解释文字；
+// 2) 未配置原因合并成一条可展开的说明，而不是两条永远可见的灰字；
+// 3) 表单用标签 + 行内错误 + aria-describedby/role=alert（UX 规则 Forms/A11y）；
+// 4) 触控目标 >=44px，输入框 16px 字号避免 iOS 自动缩放。
+// 纯渲染、只读 cloud.* 与 HOME_ACCOUNT，可在无 DOM 环境直接调用（单测依赖这一点）。
 const socialHtml = () => SOCIAL.map(({ kind, label }) => {
   const cap = cloud.socialCapability(kind), ok = !!(cap && cap.enabled);
-  return `<button class="btn gh" data-act="home-social" data-kind="${kind}"${ok ? '' : ' disabled aria-disabled="true"'}>${label}${ok ? '' : '（待配置）'}</button>`;
+  // 未配置时按钮文字保持原样（单测按 label 精确匹配），禁用原因放到统一的说明行。
+  return `<button class="btn gh acct-social" data-act="home-social" data-kind="${kind}"${ok ? '' : ' disabled aria-disabled="true"'}>${label}</button>`;
 }).join('');
-const socialWhyHtml = () => SOCIAL.map(({ kind, label, where }) => {
-  const cap = cloud.socialCapability(kind);
-  if (cap && cap.enabled) return '';
-  return `<p class="small fnt">${label}暂未配置：请管理员在云开发控制台和${where}完成配置；当前可用邮箱验证码登录。</p>`;
-}).join('');
-const agreeHtml = () => `<label class="ck small"><input type="checkbox" id="homeCloudAgree"> 我已阅读并同意<a href="#/legal/terms">《用户协议》</a>和<a href="#/legal/privacy">《隐私政策》</a></label>`;
+const socialWhyHtml = () => {
+  const off = SOCIAL.filter(({ kind }) => {
+    const cap = cloud.socialCapability(kind);
+    return !(cap && cap.enabled);
+  });
+  if (!off.length) return '';
+  // 每条仍保留原文案（单测逐字匹配），但折进 <details>，默认不占首屏高度。
+  const lines = off.map(({ label, where }) => `<p class="small fnt">${label}暂未配置：请管理员在云开发控制台和${where}完成配置；当前可用邮箱验证码登录。</p>`).join('');
+  return `<details class="acct-why"><summary class="small fnt">微信 / QQ 登录为什么暂时不能用</summary>${lines}</details>`;
+};
+const agreeHtml = () => `<label class="ck small acct-agree"><input type="checkbox" id="homeCloudAgree"> <span>我已阅读并同意<a href="#/legal/terms">《用户协议》</a>和<a href="#/legal/privacy">《隐私政策》</a></span></label>`;
+// 错误用 role=alert 播报；成功/进行中也用 aria-live，避免只靠视觉。
 function homeMsgHtml() {
-  if (!HOME_ACCOUNT.msg) return '<p class="small" data-account-msg></p>';
-  return `<p class="small${HOME_ACCOUNT.msgErr ? ' err' : ''}" data-account-msg>${esc(HOME_ACCOUNT.msg)}</p>`;
+  if (!HOME_ACCOUNT.msg) return '<p class="small acct-msg" data-account-msg aria-live="polite"></p>';
+  const err = HOME_ACCOUNT.msgErr;
+  return `<p class="small acct-msg${err ? ' err' : ''}" data-account-msg${err ? ' role="alert"' : ' aria-live="polite"'}>${esc(HOME_ACCOUNT.msg)}</p>`;
 }
 function homeWarnHtml() {
   if (!HOME_ACCOUNT.pendingSwitch) return '';
-  return `<p class="small note" data-account-warn>将退出当前账号并切换到新账号？本机数据不会删除
-    <button class="btn sm" data-act="home-switch-ok">继续</button><button class="btn sm gh" data-act="home-switch-cancel">取消</button></p>`;
+  return `<div class="acct-warn" data-account-warn><p class="small note">将退出当前账号并切换到新账号？本机数据不会删除</p>
+    <p class="acct-row"><button class="btn sm pri" data-act="home-switch-ok">继续</button><button class="btn sm gh" data-act="home-switch-cancel">取消</button></p></div>`;
 }
 function emailFormHtml() {
   const busy = HOME_ACCOUNT.busy;
-  return `<p class="fnt small" data-account-hint>已验证或未登录时，用邮箱接收 6 位验证码；第一次登录会自动建账号。</p>
-    <form class="addit" data-home-form="email" data-home-account>
-      <input id="homeCloudEmail" type="email" inputmode="email" autocomplete="email" placeholder="邮箱" value="${esc(HOME_ACCOUNT.email)}"${busy ? ' disabled' : ''}>
-      <button class="btn sm pri" data-home-send${busy ? ' disabled' : ''}>${busy ? '正在发送验证码…' : '发验证码'}</button>
-    </form>${agreeHtml()}${homeWarnHtml()}${homeMsgHtml()}`;
+  // 标签用 <label for>，错误用 aria-describedby 指到 #homeEmailErr（UX 规则 Error Placement）。
+  return `<form class="acct-form" data-home-form="email" data-home-account novalidate>
+      <label class="acct-label" for="homeCloudEmail">邮箱地址</label>
+      <input class="acct-input" id="homeCloudEmail" type="email" inputmode="email" autocomplete="email" spellcheck="false"
+        placeholder="you@example.com" value="${esc(HOME_ACCOUNT.email)}"${busy ? ' disabled' : ''} aria-describedby="homeEmailHint${HOME_ACCOUNT.msgErr ? ' homeEmailErr' : ''}">
+      <p class="small fnt acct-hint" id="homeEmailHint">用邮箱接收 6 位验证码；第一次登录会自动建账号。</p>
+      ${agreeHtml()}
+      <button class="btn pri acct-submit" data-home-send${busy ? ' disabled' : ''}>${busy ? '正在发送验证码…' : '发送验证码'}</button>
+    </form>${homeWarnHtml()}${homeMsgHtml()}`;
 }
 function codeFormHtml() {
   const busy = HOME_ACCOUNT.busy;
-  return `<p class="small" data-account-hint>验证码已发到该邮箱，通常几分钟内到达。</p>
-    <form class="addit" data-home-form="code" data-home-account>
-      <input id="homeCloudCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="邮件里的 6 位验证码"${busy ? ' disabled' : ''}>
-      <button class="btn sm pri" data-home-verify${busy ? ' disabled' : ''}>${busy ? '正在登录并准备同步…' : '登录'}</button>
-    </form>
-    <p class="small"><span data-act="home-email">换一个邮箱</span></p>${homeMsgHtml()}`;
+  return `<form class="acct-form" data-home-form="code" data-home-account novalidate>
+      <label class="acct-label" for="homeCloudCode">6 位验证码</label>
+      <input class="acct-input acct-code" id="homeCloudCode" type="text" inputmode="numeric" autocomplete="one-time-code"
+        maxlength="6" placeholder="000000"${busy ? ' disabled' : ''} aria-describedby="homeCodeHint">
+      <p class="small fnt acct-hint" id="homeCodeHint">验证码已发到 ${esc(HOME_ACCOUNT.email || '该邮箱')}，通常几分钟内到达。</p>
+      <button class="btn pri acct-submit" data-home-verify${busy ? ' disabled' : ''}>${busy ? '正在登录并准备同步…' : '登录'}</button>
+      <p class="acct-alt"><button class="lnk small" data-act="home-email">换一个邮箱</button></p>
+    </form>${homeMsgHtml()}`;
 }
 /**
  * 首页账号卡 HTML。纯渲染：只读 cloud.* 的内存状态，不订阅事件、不写存储，可在无 DOM 环境直接调用。
@@ -184,25 +204,28 @@ export function homeAccountHtml() {
   }
   if (!cloud.signedIn()) {
     const st = HOME_ACCOUNT, body = st.step === 'code' ? codeFormHtml() : st.step === 'email' ? emailFormHtml() : '';
-    return `<section class="card home-account" data-account-card><div class="sh" style="margin:0 0 6px"><h3>登录后同步你的学习进度</h3></div>
-      <p class="small mut">邮箱验证码登录后，进度、笔记和非秘密 AI 配置可在其他设备恢复。API Key 只在本设备保存，不会上传。</p>
+    // idle 时整块就是「一个主按钮 + 一行次级方式」；点开后再展开表单，避免首屏堆三个按钮。
+    return `<section class="card home-account" data-account-card><div class="acct-head"><h3>登录后同步你的学习进度</h3>
+        <p class="small mut">现在只看得到本机数据；登录后进度、笔记和非秘密 AI 配置能在其他设备恢复。API Key 只留本机，不会上传。</p></div>
       ${cloud.justMigrated() ? '<p class="small note">云端服务已更换，请使用同一邮箱登录；本机数据会在确认后同步。</p>' : ''}
-      <p><button class="btn pri" data-act="home-login"${st.busy ? ' disabled' : ''}>邮箱登录</button>${socialHtml()}</p>
-      ${st.step === 'idle' ? socialWhyHtml() : ''}
+      ${st.step === 'idle' ? `<button class="btn pri acct-primary" data-act="home-login"${st.busy ? ' disabled' : ''}>用邮箱登录</button>
+        <div class="acct-socials" role="group" aria-label="其他登录方式">${socialHtml()}</div>
+        ${socialWhyHtml()}` : ''}
       ${body}</section>`;
   }
   const bind = cloud.accountBinding() || {}, stats = cloud.aiConfigStatus(), rows = [];
-  if (cloud.error) rows.push(`<p class="small err" data-account-msg>同步失败：${esc(cloud.error)}。本机数据仍保留，点击‘立即重试’。</p>
-    <p><button class="btn" data-act="home-retry">立即重试</button></p>`);
-  else rows.push('<p class="small" data-account-msg></p>');
+  if (cloud.error) rows.push(`<p class="small err" data-account-msg role="alert">同步失败：${esc(cloud.error)}。本机数据仍保留，点击‘立即重试’。</p>
+    <p class="acct-row"><button class="btn pri sm" data-act="home-retry">立即重试</button></p>`);
+  else rows.push('<p class="small acct-msg" data-account-msg aria-live="polite"></p>');
   if (stats.needsUnlock) rows.push(`<p class="small">已恢复模型方式；输入同步口令后才能解锁 API Key。</p>
-    <p><button class="btn gh" data-act="home-unlock">解锁 AI 配置</button></p>`);
+    <p class="acct-row"><button class="btn gh sm" data-act="home-unlock">解锁 AI 配置</button></p>`);
   if (cloud.justMigrated()) rows.push('<p class="small note">云端服务已更换，请使用同一邮箱登录；本机数据会在确认后同步。</p>');
   if (AI_MERGED === 'remote') rows.push('<p class="small fnt" data-account-merged>已采用云端较新的模型方式。</p>');
-  return `<section class="card home-account" data-account-card><div class="sh" style="margin:0 0 6px"><h3>已登录并同步</h3></div>
-    <p class="small mut">当前账号：${esc(cloud.email() || bind.uid || '')}。配置和学习数据按账号隔离。</p>
+  // m11580：首页不再出现「已登录并同步」这类状态宣告，只留账号本身和必要的异常/急救操作。
+  return `<section class="card home-account" data-account-card><div class="acct-head"><h3>${esc(cloud.email() || bind.uid || '当前账号')}</h3>
+      <p class="small mut">配置和学习数据按账号隔离。</p></div>
     ${rows.join('')}
-    <p><button class="btn" data-act="home-sync">立即同步</button><button class="btn gh" data-act="home-out">退出登录</button></p></section>`;
+    <p class="acct-row acct-actions"><button class="btn sm gh" data-act="home-sync">立即同步</button><button class="btn sm gh" data-act="home-out">退出登录</button></p></section>`;
 }
 // 只读展示“这次是否采用了云端配置”，不含任何 Key
 let AI_MERGED = '';

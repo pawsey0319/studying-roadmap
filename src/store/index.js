@@ -24,6 +24,12 @@ export async function init({ legacyMap, defaultTab, today }) {
   if (!ver) { const old = await kvGet('meta'); if (old && old.v === 2 && !old.e) { ver = old; await kvSet('_ver', old); await kvSet('meta', newDoc()); } }
   if (ver && ver.v === 2) {
     for (const n of DOC_NAMES) { const d = await kvGet(n); D[n] = d && d.e && d.mt ? d : newDoc(); }
+    // v3.4 修正：同步文档名 aiConfig 含大写，被数据库 ^[a-z]{2,20}$ 约束拒绝 → 改名 aiconfig。
+    // 本机旧键搬过来一次（新键为空时才搬），否则已登录用户之前存的「模型方式」会凭空消失。
+    if (!Object.keys(D.aiconfig.mt).length) {
+      const old = await kvGet('aiConfig');
+      if (old && old.e && old.mt) { D.aiconfig = old; await kvSet('aiconfig', old); }
+    }
     UI = (await kvGet('ui')) || {};
   } else {
     // 第一次打开 v2：从 v1 的 localStorage 迁移；v1 数据原样保留，另存一份备份
@@ -85,8 +91,8 @@ export const localAi = () => localGet('ai');
 const AI_CONFIG_KEY = 'cfg';
 export const aiConfig = () => D.aiConfig.e[AI_CONFIG_KEY] || null;
 export function putAiConfig(v) {
-  if (!validFor('aiConfig')(AI_CONFIG_KEY, v)) throw new Error('AI 配置格式不合法');
-  put('aiConfig', AI_CONFIG_KEY, v);
+  if (!validFor('aiconfig')(AI_CONFIG_KEY, v)) throw new Error('AI 配置格式不合法');
+  put('aiconfig', AI_CONFIG_KEY, v);
 }
 
 /* ---------- 导出 / 导入 ---------- */

@@ -1,0 +1,78 @@
+/* 首页账号卡 / 登录门禁（v3.4 重设计）
+   设计约束：沿用 base.css 的冷色「线路图」变量（--ink/--paper/--line/--sig），不引入第二套配色。
+   关键取舍：
+   - 主行动唯一：idle 只有一个全宽主按钮，微信/QQ 退成并排的次级按钮，未配置原因折进 <details>；
+   - 表单是「标签在上、输入全宽、说明在下、错误行内」的竖排节奏，手机单手可达；
+   - 触控目标 >= 44px，输入框 16px（iOS 不自动缩放）；
+   - 深浅两种主题都靠变量，不写死颜色。 */
+
+.home-account{padding:16px 16px 14px;display:flex;flex-direction:column;gap:10px}
+.home-account .acct-head{display:flex;flex-direction:column;gap:6px}
+.home-account .acct-head h3{font-size:16.5px;line-height:1.4}
+.home-account .acct-head p{margin:0;color:var(--muted)}
+
+/* 主按钮：整行宽，44px 高 */
+.home-account .acct-primary{width:100%;min-height:44px;justify-content:center;font-size:15px;padding:10px 14px}
+
+/* 次级登录方式：并排等宽，压成一行 */
+.home-account .acct-socials{display:flex;gap:8px}
+.home-account .acct-social{flex:1;min-height:44px;justify-content:center;border:1px solid var(--line);font-size:13.5px;padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-account .acct-social:disabled{opacity:.5}
+
+/* 未配置原因：默认折叠，展开后仍是逐条原文 */
+.home-account .acct-why{margin:0}
+.home-account .acct-why>summary{cursor:pointer;padding:10px 0;min-height:44px;color:var(--muted);list-style:none;display:flex;align-items:center;gap:6px}
+.home-account .acct-why>summary::-webkit-details-marker{display:none}
+.home-account .acct-why>summary::before{content:"›";display:inline-block;transition:transform .18s;color:var(--muted)}
+.home-account .acct-why[open]>summary::before{transform:rotate(90deg)}
+.home-account .acct-why p{margin:4px 0 0;padding-left:14px}
+
+/* 竖排表单 */
+.home-account .acct-form{display:flex;flex-direction:column;gap:8px}
+.home-account .acct-label{font-size:13px;font-weight:600;color:var(--muted);margin:0}
+.home-account .acct-input{
+  width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--r-sm);
+  padding:10px 12px;font-size:16px;background:var(--card);color:var(--ink);
+  transition:border-color .16s,box-shadow .16s;
+}
+.home-account .acct-input::placeholder{color:var(--faint)}
+.home-account .acct-input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 12%,transparent)}
+.home-account .acct-input:disabled{opacity:.6}
+/* 验证码：等宽大字 + 字距，便于核对 */
+.home-account .acct-code{letter-spacing:.32em;font-size:19px;font-variant-numeric:tabular-nums;text-align:center;padding-left:.32em}
+.home-account .acct-code::placeholder{letter-spacing:.32em}
+.home-account .acct-hint{margin:0;line-height:1.5;color:var(--muted)}
+.home-account .acct-form .acct-submit{width:100%;min-height:44px;justify-content:center;font-size:15px;margin-top:2px;padding:10px 14px}
+.home-account .acct-alt{margin:2px 0 0;text-align:center}
+.home-account .acct-alt .lnk{background:none;border:0;padding:10px 12px;min-height:44px;color:var(--muted);text-decoration:underline;font-size:12.5px}
+.home-account .acct-alt .lnk:hover{color:var(--ink)}
+
+/* 同意条款：整行可点（label 包住 checkbox 与文字），链接各自加垂直内边距把热区抬到 ~44px */
+.home-account .acct-agree{margin:0;align-items:flex-start;gap:8px;line-height:1.5;min-height:44px;padding:4px 0}
+.home-account .acct-agree input{width:18px;height:18px;margin-top:1px;flex:none;accent-color:var(--ink)}
+/* 链接用负外边距抵消内边距，视觉行高不变但热区变大（不影响整行 label 的点击） */
+.home-account .acct-agree a{display:inline-block;padding:11px 2px;margin:-11px 0}
+
+/* 提示行：错误红、普通灰；都带 min-height 避免出现/消失时页面跳动 */
+.home-account .acct-msg{margin:0;min-height:18px;line-height:1.5}
+.home-account .acct-msg.err{color:var(--bad)}
+
+/* 切换账号确认 */
+.home-account .acct-warn{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--soft);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.home-account .acct-warn p{margin:0}
+
+/* 已登录后的操作行 */
+.home-account .acct-row{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.home-account .acct-actions .btn{min-height:44px;padding:8px 14px}
+
+/* 手机：更紧凑的左右内边距，但保持 44px 触控目标 */
+@media (max-width:820px){
+  .home-account{padding:14px 14px 12px}
+  .home-account .acct-head h3{font-size:16px}
+  .home-account .acct-socials{gap:6px}
+  .home-account .acct-social{font-size:13px;padding:8px 6px}
+}
+
+/* 登录门禁页（renderGate）：把卡片放进一屏内可用的居中列 */
+.gate .home-account{box-shadow:none}
+.gate .acct-head h3{font-size:15px}

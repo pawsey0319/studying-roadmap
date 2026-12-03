@@ -237,7 +237,7 @@ export async function syncNow() {
     const remote = Object.fromEntries(rows.map(r => [r.name, r.data]));
     for (const n of DOC_NAMES) if (remote[n]) store.mergeRemote(n, remote[n]);
     // 账号 AI 配置：只记录远端原文（schema 在 mergeRemote 里已校验），归属判断由调用方用 accountGen 做
-    noteRemoteAiConfig(remote.aiConfig && remote.aiConfig.e ? remote.aiConfig.e[AI_CONFIG_KEY] : null);
+    noteRemoteAiConfig(remote.aiconfig && remote.aiconfig.e ? remote.aiconfig.e[AI_CONFIG_KEY] : null);
     // 上传：增量拉取时没拉到的文档，用上次记下的内容指纹判断远端是否已经一样
     const mine = store.docs(), up = [], fp = S.fp || {};
     for (const n of DOC_NAMES) {
