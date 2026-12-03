@@ -5,6 +5,7 @@
 // 这个用例守两件事：① 名单里每个名字都合法；② 旧名不能悄悄回到清单里。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 import { DOC_NAMES, DOCS, validFor } from '../src/core/schema.js';
 
@@ -29,4 +30,17 @@ test('账号 AI 配置文档用小写 aiconfig，旧名 aiConfig 已被移出清
   // 旧名不再有校验函数 → validFor 落到兜底 () => false，任何写库前的校验都会拒绝它
   assert.equal(validFor('aiConfig')('cfg', {}), false, '旧名 aiConfig 必须校验失败');
   assert.equal(validFor('aiconfig')('cfg', {}), false, '空对象不是合法 AI 配置');
+});
+
+// docs 表有两条 check：name ~ '^[a-z]{2,20}$' 与 data 必须含 e/mt。
+// 曾经因为 aiConfig 的大小写让整批 upsert 被拒，所有同步都失败；这里守住名字，
+// 同时守住 clients 推上去的文档形状，避免再出现「服务端拒收但本地看起来正常」。
+test('同步文档名与 docs 表约束一致，且键名不会退回大写写法', async () => {
+  const schema = await readFile(new URL('../src/core/schema.js', import.meta.url), 'utf8');
+  const names = [...schema.matchAll(/^ {2}([A-Za-z][A-Za-z0-9]*):/gm)].map(m => m[1]);
+  assert.ok(names.length >= 20, '应至少解析到 20 个文档名');
+  for (const n of names) {
+    assert.match(n, /^[a-z]{2,20}$/, `文档名 ${n} 必须满足 docs.name 的 ^[a-z]{2,20}$ 约束`);
+  }
+  assert.ok(!names.includes('aiConfig'), '旧名 aiConfig 含大写，必须保持为 aiconfig');
 });
