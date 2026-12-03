@@ -133,9 +133,13 @@ test('index.html 已由 captain 接入 sessions.css，且不破坏缓存与 boot
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('src/css/sessions.css'), 'sessions.css 必须已接入 index.html');
   for (const name of ['base', 'pages', 'shell', 'theme', 'mobile']) assert.ok(html.includes(`src/css/${name}.css`), name);
-  assert.ok(html.includes('?boot=20261202v34'), 'boot 串应为 v3.4 发布值');
+  // boot 串与缓存号每次发布都会递增，这里只校验形态与唯一性，不锁死具体版本，
+  // 否则每个补丁版本都要回来改测试。
+  const boots = [...html.matchAll(/src\/main\.js\?boot=(\d{8}v\d+)/g)].map(m => m[1]);
+  assert.equal(boots.length, 1, 'index.html 应恰好有一处 boot 串');
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("'lh-v3-19'"), 'sw.js 的 VER 应为 v3.4 发布值');
+  const vers = [...sw.matchAll(/const VER = 'lh-v3-(\d+)';/g)].map(m => m[1]);
+  assert.equal(vers.length, 1, 'sw.js 应恰好有一处 VER');
   assert.ok(sw.includes("src/css/sessions.css"), 'SHELL 必须包含 sessions.css 才能离线打开学习记录页');
 });
 
