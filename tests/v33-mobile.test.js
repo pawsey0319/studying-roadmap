@@ -1,7 +1,12 @@
-// v3.3 R3（工作台横条居中/位置保持）与 R5（手机边缘滑动返回）的单元测试。
-// 规格：docs/release/v3.3-spec-mobile-nav.md §5
+// 工作台横条（R19/R21）与手机边缘滑动返回（R5）的单元测试。
+// R5 规格：docs/release/v3.3-spec-mobile-nav.md §5
+// 横条规格：docs/release/v3.5-ui-design.md §A（R19：点击不整行滑动、无 smooth 居中、无尾部 spacer）
+//          与 §B（R21：工作台只保留五项，其余收进模块内部）
 // 说明：Node 环境没有 DOM，这里用最小 stub 驱动真实的生产模块代码（不复制逻辑），
-// 只能证明事件绑定、手势判定与路由分支；真机手势体验仍需用户在真机上验证。
+// 只能证明事件绑定、几何裁决与路由分支；真机手势体验仍需用户在真机上验证。
+// 迁移说明：v3.5 把「首次访问必须居中当前项」「点击后目标页再居中一次」「必须存在半屏 ::after spacer」
+// 这三类断言判为旧缺陷固化，已按设计文档 §C4 逐条替换（不是删除），逐条对照见
+// docs/release/reports/t6-test-migration.md。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -366,20 +371,61 @@ test('R3 deskBar renders the page key, current tab and tab hrefs', () => {
   assert.match(html, /href="#\/notes" aria-current="page" data-desk-key="notes"/);
 });
 
+/* 横条几何 stub（v3.5 R19）：内容坐标固定，scrollLeft 只改变“视口看到哪一段”。
+   - 每项内容区间固定为 [PAD + i*(W+GAP), +W]，与滚动无关；
+   - getBoundingClientRect() = 内容坐标 - scrollLeft，与真实浏览器一致；
+   - writes 记录 nav.scrollLeft 的每一次赋值，用来断言“已完整可见时一次都不滚”；
+   - calls 只记录 scrollIntoView，新契约下它必须永远是空数组。 */
+const NAV_PAD = 14, NAV_ITEM_W = 62, NAV_ITEM_GAP = 4;
 function makeNav(page, tabs, { scrollLeft = 0, scrollWidth = 1200, clientWidth = 390 } = {}) {
   const calls = [];
-  const nav = {
-    dataset: { deskPage: page }, scrollLeft, scrollWidth, clientWidth,
-    listeners: {},
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    querySelector(sel) { return sel === '.dk[aria-current="page"]' ? activeTab : null; },
-  };
-  const activeTab = {
-    key: page,
+  const writes = [];
+  const listeners = {};
+  const keys = tabs.map(([k]) => k);
+  const source = keys.length ? keys : [page];
+  const natural = NAV_PAD * 2 + source.length * NAV_ITEM_W + (source.length - 1) * NAV_ITEM_GAP;
+  const total = Math.max(scrollWidth, natural, clientWidth);
+  const max = Math.max(0, total - clientWidth);
+  let left = Math.max(0, Math.min(scrollLeft, max));
+  const contentLeft = i => NAV_PAD + i * (NAV_ITEM_W + NAV_ITEM_GAP);
+  const items = source.map((key, i) => ({
+    dataset: { deskKey: key },
+    isConnected: true,
+    matches: sel => sel === '.dk',
+    previousElementSibling: null,
+    nextElementSibling: null,
+    getBoundingClientRect() {
+      const l = contentLeft(i) - left;
+      return { left: l, right: l + NAV_ITEM_W, width: NAV_ITEM_W };
+    },
+    // 旧实现靠它居中；新契约一次都不该调用，留着只为捕获回归。
     scrollIntoView(opts) { calls.push(opts); },
+  }));
+  for (let i = 1; i < items.length; i++) items[i].previousElementSibling = items[i - 1];
+  for (let i = 0; i < items.length - 1; i++) items[i].nextElementSibling = items[i + 1];
+  const activeTab = items[keys.indexOf(page)] || items[0];
+  const nav = {
+    dataset: { deskPage: page }, isConnected: true,
+    scrollWidth: total, clientWidth, clientLeft: 0, listeners,
+    get scrollLeft() { return left; },
+    set scrollLeft(v) {
+      left = Math.max(0, Math.min(Number(v) || 0, max));
+      writes.push(left);
+    },
+    addEventListener(type, fn) { listeners[type] = fn; },
+    querySelector(sel) { return sel === '.dk[aria-current="page"]' ? activeTab : null; },
+    querySelectorAll(sel) { return sel === '.dk' ? items : []; },
+    contains(el) { return items.includes(el); },
+    getBoundingClientRect() { return { left: 0, right: clientWidth, width: clientWidth }; },
   };
-  return { nav, calls, activeTab };
+  return { nav, calls, writes, activeTab, items };
 }
+
+/* 五项一级导航（v3.5 R21）：横条渲染与几何断言共用这份 fixture。 */
+const DESK_TABS_FIXTURE = [
+  ['home', '最新资讯'], ['notes', '笔记'], ['public', '公共区域'], ['library', '路线库'], ['method', '学习方法'],
+];
+const SEVEN_TABS = DESK_TABS_FIXTURE.concat([['sessions', '学习记录'], ['later', '稍后读']]);
 
 function installNav(nav) {
   globalThis.document = {
@@ -388,19 +434,64 @@ function installNav(nav) {
   };
 }
 
-test('R3 no saved position: first visit centers the current tab, never uses setTimeout', () => {
+test('R19 no saved position and fully visible: first visit does not scroll the bar at all', () => {
   const dom = makeDom();
   try {
     __resetDeskbarForTest();
-    const { nav, calls } = makeNav('notes', []);
+    const { nav, calls, writes } = makeNav('notes', DESK_TABS_FIXTURE);
     installNav(nav);
     afterDeskBar('notes');
-    assert.equal(calls.length, 0, '必须等一帧再居中');
+    assert.equal(writes.length, 0, '不猜布局：恢复必须发生在下一帧，而不是同步赋值');
     dom.flushRaf();
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0], { block: 'nearest', inline: 'center', behavior: 'smooth' });
-    assert.equal(dom.timers.length, 0, 'R3 不使用 setTimeout 猜布局');
+    // v3.5 R19：这正是用户投诉的来源——首次进入就把当前项滚到中间，整行跟着平移。
+    assert.equal(writes.length, 0, '当前项已完整可见，首次访问一次都不该滚动');
+    assert.deepEqual(calls, [], '不得调用 scrollIntoView：它会连带滚动 .deskbar 自身');
+    assert.equal(nav.scrollLeft, 0, '静止态停在起点');
+    assert.equal(dom.timers.length, 0, 'R19 不使用 setTimeout 猜布局');
   } finally { dom.restore(); }
+});
+
+test('R19 first visit with a clipped current tab only fixes visibility on the nav itself, once', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    // 七项超过 390 视口：最后一项在右侧被裁切，需要一次最小必要的可见性修正。
+    const { nav, calls, writes } = makeNav('later', SEVEN_TABS, { scrollWidth: 900 });
+    installNav(nav);
+    afterDeskBar('later');
+    dom.flushRaf();
+    assert.deepEqual(calls, [], 'R19：任何情况下都不调用 scrollIntoView');
+    assert.equal(writes.length, 1, '只做一次可见性修正，不连续滚动');
+    // 修正量 = 刚好让末项右缘对齐视口右缘，不做居中（居中会把已可见的首项整块推出屏外）。
+    const minimal = NAV_PAD + 6 * (NAV_ITEM_W + NAV_ITEM_GAP) + NAV_ITEM_W - 390;
+    assert.equal(nav.scrollLeft, minimal, '取最小必要距离，而不是居中');
+    const last = nav.querySelectorAll('.dk')[6];
+    const r = last.getBoundingClientRect();
+    assert.ok(r.left >= -1 && r.right <= 391, '修正后末项完整可见');
+  } finally { dom.restore(); }
+});
+
+test('R21 the bar always renders the five workbench items in product order', () => {
+  // 从 main.js 取真实的 DESK_TABS，避免测试和产品各写一份五项清单。
+  const main = readSrc('src/main.js');
+  const m = main.match(/const DESK_TABS = (\[[\s\S]*?\]);/);
+  assert.ok(m, '找不到 DESK_TABS 定义');
+  const DESK_TABS = new Function(`return (${m[1]});`)();
+  assert.deepEqual(DESK_TABS.map(([k]) => k), ['home', 'notes', 'public', 'library', 'method'], 'R21：工作台只保留五项');
+  assert.deepEqual(DESK_TABS.map(([, n]) => n), ['最新资讯', '笔记', '公共区域', '路线库', '学习方法'], 'R21：顺序与文案固定');
+  // 六个收进模块内部的页面不得再出现在横条上。
+  for (const gone of ['sessions', 'later', 'biz', 'suggestions', 'import', 'channels']) {
+    assert.equal(DESK_TABS.some(([k]) => k === gone), false, `${gone} 已收进模块内部，不得留在横条`);
+  }
+  // 横条 HTML 必须逐项渲染，且只有父级那项是 current。
+  const html = deskBar('library', DESK_TABS);
+  assert.equal((html.match(/class="dk"/g) || []).length, 5, '横条必须渲染五项');
+  for (const [k, n] of DESK_TABS) {
+    assert.match(html, new RegExp(`data-desk-key="${k}"`), `${k} 必须在横条里`);
+    assert.ok(html.includes(`>${n}</a>`), `${n} 文案必须在横条里`);
+  }
+  assert.match(html, /href="#\/" aria-current="false" data-desk-key="home"/, '首页路由是 #/');
+  assert.match(html, /href="#\/library" aria-current="page" data-desk-key="library"/, '当前项按 parent key 标记');
 });
 
 test('R3 saved position is restored by direct assignment and does not re-center', () => {
@@ -449,32 +540,68 @@ test('R3 scroll is persisted with rAF throttling under lh.deskbar.scroll.v3', ()
   } finally { dom.restore(); }
 });
 
-test('R3 clicking a tab centers it, and the target page centers its own current tab after hashchange', () => {
+test('R19 clicking a tab that is already fully visible does not move the bar', () => {
   const dom = makeDom();
   try {
     __resetDeskbarForTest();
-    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ channels: 300 }));
-    const { nav, calls } = makeNav('notes', []);
+    const { nav, calls, writes, items } = makeNav('notes', DESK_TABS_FIXTURE);
     installNav(nav);
     afterDeskBar('notes');
     dom.flushRaf();
-    assert.equal(calls.length, 1, '首次进入先居中当前项');
-    const clicked = { dataset: { deskKey: 'channels' }, scrollIntoView: o => calls.push(o) };
-    nav.listeners.click({ target: { closest: () => clicked } });
+    const before = nav.scrollLeft;
+    nav.listeners.click({ target: { closest: () => items[2] } }); // 公共区域：完整可见
+    assert.equal(nav.scrollLeft, before, 'R19：已完整可见的点击不得改变点击前后的 left');
+    assert.equal(writes.length, 0, 'R19：一次滚动都不做，整行不得平移');
+    assert.deepEqual(calls, [], '不得调用 scrollIntoView');
     dom.flushRaf();
-    assert.equal(calls.length, 2, '点击后当前页横条把被点的 tab 居中');
-    assert.deepEqual(calls[1], { block: 'nearest', inline: 'center', behavior: 'smooth' });
-    // 点击当前项（hash 不变）也是一次显式点击：横条把它居中，但不触发重新渲染
-    nav.listeners.click({ target: { closest: () => ({ dataset: { deskKey: 'notes' }, scrollIntoView: o => calls.push(o) }) } });
+    assert.equal(nav.scrollLeft, before, '也不得在下一帧补一次居中');
+    assert.equal(writes.length, 0, '跨页意图只记位置，不预先滚动');
+    assert.deepEqual(__positionsForTest(), { notes: 0 }, '点击后仍记录当前位置');
+  } finally { dom.restore(); }
+});
+
+test('R19 cross-page click inherits the source position instead of the target page saved position', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    // 目标页有历史位置 300，但用户是从源页 left=120 点过去的：应继承 120，而不是 300。
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120, library: 300 }));
+    const src = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(src.nav);
+    afterDeskBar('notes');
     dom.flushRaf();
-    assert.equal(calls.length, 3);
-    // 跳到 #/channels 后重新渲染：即使 channels 有历史位置 300，也要把当前项居中（不被拉回起点）
-    const next = makeNav('channels', []);
+    assert.equal(src.nav.scrollLeft, 120, '源页恢复自己保存的位置');
+    src.nav.listeners.click({ target: { closest: () => src.items[3] } }); // 路线库
+    const next = makeNav('library', DESK_TABS_FIXTURE);
     installNav(next.nav);
-    afterDeskBar('channels');
+    afterDeskBar('library');
     dom.flushRaf();
-    assert.equal(next.nav.scrollLeft, 300, '先恢复保存的位置');
-    assert.equal(next.calls.length, 1, '再居中当前项，符合点击语义');
+    assert.equal(next.nav.scrollLeft, 120, '目标页继承点击当时的源位置');
+    assert.notEqual(next.nav.scrollLeft, 300, '不得回退到目标页自己的历史位置');
+    assert.equal(next.writes.length, 1, '只赋值一次，不启动第二次居中');
+    assert.deepEqual(next.calls, [], '目标页不得再居中一次');
+  } finally { dom.restore(); }
+});
+
+test('R19 modifier-key and non-primary clicks do not record navigation intent', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120, library: 300 }));
+    const src = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(src.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    const base = src.writes.length; // 恢复自身位置的那一次
+    // Ctrl/Cmd 点击表示“在新标签打开”：横条既不该滚，也不该把意图带进下一帧。
+    src.nav.listeners.click({ ctrlKey: true, target: { closest: () => src.items[3] } });
+    src.nav.listeners.click({ button: 1, target: { closest: () => src.items[3] } });
+    assert.equal(src.writes.length, base, '修饰键点击不滚动横条');
+    const next = makeNav('library', DESK_TABS_FIXTURE);
+    installNav(next.nav);
+    afterDeskBar('library');
+    dom.flushRaf();
+    assert.equal(next.nav.scrollLeft, 300, '没有意图时按目标页自己的历史位置恢复');
   } finally { dom.restore(); }
 });
 
@@ -532,22 +659,83 @@ test('R3 missing deskbar nav is a silent no-op', () => {
   } finally { dom.restore(); }
 });
 
+test('R19 a disconnected nav from the previous render never writes the saved position', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120 }));
+    const old = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(old.nav);
+    afterDeskBar('notes');
+    // 还没等到这一帧跑完，页面就重渲染了：旧 nav 已被移出文档。
+    old.nav.isConnected = false;
+    const fresh = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(fresh.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    assert.equal(fresh.nav.scrollLeft, 120, '新 nav 正常恢复保存的位置');
+    assert.equal(old.writes.length, 0, '旧 nav 的延迟回调不得回写，否则会把新页面的位置覆盖成旧值');
+  } finally { dom.restore(); }
+});
+
 /* ============================ 源码级约束（评审门禁） ============================ */
 
 const readSrc = p => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 
-test('wiring: main.js calls installEdgeBack exactly once and afterDeskBar after innerHTML', () => {
+test('R19 a scroll event fired on a detached nav is never persisted', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120 }));
+    const { nav } = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    assert.equal(nav.scrollLeft, 120, '先恢复历史位置');
+    // 页面重渲染：旧 nav 断连后，浏览器仍可能把排队中的 scroll 事件派发给它。
+    nav.isConnected = false;
+    nav.scrollLeft = 480;
+    nav.listeners.scroll();
+    dom.flushRaf();
+    assert.deepEqual(__positionsForTest(), { notes: 120 },
+      '断连的旧 nav 不得把自己的位置写进存储，否则会污染下一次恢复');
+  } finally { dom.restore(); }
+});
+
+test('wiring: main.js composes the five-item bar, inserts it, then calls afterDeskBar with the parent key', () => {
   const main = readSrc('src/main.js');
   assert.equal((main.match(/installEdgeBack\(/g) || []).length, 1, 'installEdgeBack 调用点必须恰好 1 处');
   const inner = main.indexOf("$('#view').innerHTML = html;");
-  const afterAt = main.indexOf('afterDeskBar(page)');
+  assert.ok(inner > 0, '找不到 view 的 innerHTML 赋值');
+  // v3.5 R21：横条的 key 是「所属模块」而不是页面自己，子页也要显示父级那根五项横条。
+  const parentAt = main.indexOf('DESK_CONTEXT[page]');
+  assert.ok(parentAt > 0 && parentAt < inner, 'deskPage 必须由 DESK_CONTEXT 映射，且在渲染前算出');
+  assert.match(main, /const deskPage = DESK_CONTEXT\[page\];/);
+  assert.match(main, /if \(deskPage\) html = deskBar\(deskPage, DESK_TABS\)/, '横条必须每次渲染都带上五项 DESK_TABS');
+  assert.match(main, /if \(deskPage\) afterDeskBar\(deskPage\);/, '插入后必须按同一个 parent key 接线');
+  const afterAt = main.indexOf('afterDeskBar(deskPage)');
   const boardAt = main.indexOf('addBoardButtons(');
-  assert.ok(inner > 0 && afterAt > inner, 'afterDeskBar 必须在 innerHTML 赋值之后');
-  assert.ok(afterAt < boardAt, 'afterDeskBar 必须在 pickBar/addBoardButtons 之前');
+  assert.ok(afterAt > inner, 'afterDeskBar 必须在 innerHTML 赋值之后，否则找不到刚渲染的 nav');
+  assert.ok(afterAt < boardAt, 'afterDeskBar 必须在 addBoardButtons 之前');
+  // 同一个 page 必须同时喂给 deskBar 和 afterDeskBar，不能一处用 page、一处用 parent。
+  assert.equal((main.match(/deskBar\(page, DESK_TABS\)/g) || []).length, 0, 'deskBar 不得再收页面自己的 key');
+  assert.equal((main.match(/afterDeskBar\(page\)/g) || []).length, 0, 'afterDeskBar 不得再收页面自己的 key');
   assert.equal((main.match(/function deskBar\(/g) || []).length, 0, 'main.js 本地 deskBar 已移除');
   assert.match(main, /import \{ deskBar, afterDeskBar \} from '\.\/ui\/deskbar\.js';/);
-  // 回归：调用点必须把 DESK_TABS 传进去（只传 page 会让首屏 render 抛错）
-  assert.match(main, /deskBar\(page, DESK_TABS\)/);
+});
+
+test('wiring: sub-page renders its parent bar with the parent item marked current', () => {
+  // R21 路由矩阵：六个收进模块内部的页面，渲染时必须拿父级的横条、并把父级标为当前项。
+  const main = readSrc('src/main.js');
+  const contextSrc = main.slice(main.indexOf('const DESK_CONTEXT'), main.indexOf('const DESK_PAGES'));
+  const parents = { later: 'home', channels: 'home', import: 'library', suggestions: 'library', biz: 'library', sessions: 'method' };
+  for (const [page, parent] of Object.entries(parents)) {
+    assert.match(contextSrc, new RegExp(`(^|\\s|,)${page}: '${parent}'`), `${page} 必须映射到 ${parent}`);
+  }
+  // 父级自身也要自映射，否则 #/notes 之类的页会渲染不出横条。
+  for (const key of ['home', 'notes', 'public', 'library', 'method']) {
+    assert.match(contextSrc, new RegExp(`(^|\\s|,)${key}: '${key}'`), `${key} 必须自映射`);
+  }
 });
 
 test('wiring: native.js backButton delegates to the single goBack and keeps resume', () => {
@@ -590,40 +778,37 @@ test('css: html gets touch-action pan-y inside the phone query so pointermove is
   assert.equal(/html\{touch-action:(none|manipulation)\}/.test(css), false);
 });
 
-test('css: deskbar trailing spacer gives right-side tabs room to center', () => {
+test('css: the half-screen deskbar spacer is gone, so the bar cannot over-scroll', () => {
   const css = readSrc('src/css/mobile.css');
-  // 没有它时末尾 tab 停在 max scrollLeft，偏差 46.8/105.3/157.3px > 24px 阈值。
-  assert.match(css, /@media \(max-width:820px\)\{\s*\.deskbar::after\{content:"";flex:none;width:calc\(50% - 40px\);height:1px\}\s*\}/);
-  // 横条结构按规格 §2.3 冻结：HTML 片段里不得塞 spacer 元素。
+  // v3.5 R19 反例：`calc(50% - 40px)` 的尾部伪元素会凭空造出半屏可滚动余量，
+  // 用户点一次就被推半屏——这正是“整行滑动”投诉的放大器，必须不存在。
+  assert.equal(/\.deskbar::after/.test(css), false, '半屏尾部 spacer 必须删除');
+  assert.equal(/\.deskbar::before/.test(css), false, '也不得改用首部 spacer 补偿（静止态会留空白）');
+  assert.equal(/calc\(50% - 40px\)/.test(css), false, '不得用同等宽度换一种写法复活 spacer');
+  // 横条结构仍按规格 §2.3 冻结：HTML 片段里不得塞 spacer 元素，模板形状不变。
   const desk = readSrc('src/ui/deskbar.js');
   assert.equal(desk.includes('dk-spacer'), false, 'deskbar.js 不得改冻结的 HTML 片段');
   assert.match(desk, /<span class="dk-t">工作台<\/span>\$\{tabs\.map/);
 });
 
-test('css: touch-action and spacer rules stay inside the max-width:820px query', () => {
+test('css: touch-action stays inside the 820px query and no spacer rule lingers anywhere', () => {
   const css = readSrc('src/css/mobile.css');
   const lines = css.split('\n');
-  // 逐行确认这两条规则不在任何桌面断点里：桌面鼠标滚轮/触控板行为不受影响。
-  for (const needle of ['html{touch-action:pan-y pinch-zoom}', '.deskbar::after{content:"";flex:none;width:calc(50% - 40px);height:1px}']) {
-    const idx = lines.findIndex(l => l.includes(needle));
-    assert.ok(idx > 0, `未找到规则：${needle}`);
-    // 向上找最近的 @media 开括号，必须是 820px
-    const above = lines.slice(0, idx).join('\n');
-    const lastMedia = above.lastIndexOf('@media');
-    assert.ok(lastMedia >= 0, `规则不在任何 @media 内：${needle}`);
-    assert.match(above.slice(lastMedia), /^@media \(max-width:820px\)/, `规则必须位于 820px 手机查询内：${needle}`);
-  }
+  const idx = lines.findIndex(l => l.includes('html{touch-action:pan-y pinch-zoom}'));
+  assert.ok(idx >= 0, '手机必须保留 pan-y pinch-zoom');
+  const above = lines.slice(0, idx).join('\n');
+  const lastMedia = above.lastIndexOf('@media');
+  assert.match(above.slice(lastMedia), /^@media \(max-width:820px\)/, '规则必须位于 820px 手机查询内');
+  // v3.5 R19：spacer 规则整体下线，任何断点里都不该再出现。
+  assert.equal(lines.some(l => l.includes('.deskbar::after')), false, '任何断点都不得残留 spacer 规则');
 });
 
-test('css: spacer comment records the captain first-tab exemption ruling', () => {
+test('css: the first-tab exemption comment is replaced instead of describing a spacer that no longer exists', () => {
   const css = readSrc('src/css/mobile.css');
-  // captain 2026-12-01 裁决 1：规格 §5.1 改为「除首项外 <=24px，首项豁免（scrollLeft >= 0 物理约束）」。
-  // 这条断言防止后来者顺手把注释改回「全部达标」而丢掉豁免理由。
-  assert.match(css, /首个 tab 在 scrollLeft=0 时距中心可达数百 px，物理上不可能居中/);
-  assert.match(css, /captain 2026-12-01 裁决/);
-  assert.match(css, /首项豁免（受 scrollLeft >= 0 物理约束）/);
-  // 豁免只适用于首项：尾部 spacer 仍然必须存在，否则末尾 tab 不达标。
-  assert.match(css, /\.deskbar::after\{content:"";flex:none;width:calc\(50% - 40px\);height:1px\}/);
-  // 不得为了「让首项也能居中」而塞首部 spacer（会在静止态留空白）。
-  assert.equal(css.includes('.deskbar::before'), false, '不得添加首部 spacer');
+  // 旧注释解释的是「靠尾部 spacer 让右边 tab 居中」，spacer 删除后它就是误导，必须一起走。
+  assert.equal(css.includes('补首部只会让静止状态多出空白'), false, '不得保留依赖尾部 spacer 的旧注释');
+  assert.equal(css.includes('宽度补出'), false, '不得保留“用尾部伪元素补余量”的方案说明');
+  assert.equal(css.includes('补上后实测全部达标'), false, '不得保留基于 spacer 的达标结论');
+  // 不得再宣称“所有 tab 都能居中”：新契约是已完整可见就不动。
+  assert.equal(/任意 tab 居中偏差/.test(css), false, '不得保留“全部居中达标”的旧验收口径');
 });
