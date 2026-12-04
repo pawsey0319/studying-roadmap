@@ -100,6 +100,35 @@
 .tline li.nw:before{background:var(--sig);border-color:#C79A12}
 .tline time{display:block;font-size:11.5px;color:var(--faint)}
 
+/* R20 首页（桌面）：资讯在最前，公共区域紧接其后，笔记/待确认随后，在学与线路图收进折叠区 */
+.home-flow{display:block}
+.home-sec{margin-top:18px}
+.home-sec>.sh{margin:0 0 8px;align-items:center}
+.home-sec>.sh h3{font-size:20px;line-height:1.35}
+.home-sec>.sh .r{gap:8px;align-items:center}
+.home-flow>.home-sec:first-child{margin-top:8px}
+.home-news-card{padding:0 0 10px;overflow-wrap:anywhere}
+.home-news-card .nlist .tt a{overflow-wrap:anywhere}
+.home-news-card .nlist .tt{line-height:1.45}
+.home-news-card .nlist .meta{line-height:1.6}
+.home-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px 0}
+.home-tools .chips{gap:6px;min-width:0;flex:1 1 auto}
+.home-tools .chip{display:inline-flex;align-items:center;min-height:30px;overflow-wrap:anywhere}
+.home-more{margin-left:auto}
+.home-public-card{padding:14px 16px;min-height:112px;max-height:136px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.home-public-card p{margin:0;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.home-public-card .btn{align-self:flex-start;margin-top:2px}
+.home-fold{margin-top:18px;border:1px solid var(--line);background:var(--card);border-radius:var(--r)}
+.home-fold>summary{display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:13.5px;color:var(--muted);cursor:pointer;list-style:none}
+.home-fold>summary::-webkit-details-marker{display:none}
+.home-fold>summary::after{content:"展开";margin-left:auto;font-size:12.5px;color:var(--faint)}
+.home-fold[open]>summary::after{content:"收起"}
+.home-fold[open]>summary{border-bottom:1px solid var(--soft)}
+.home-fold-body{padding:12px 14px}
+.home-metro .home-fold-body{padding:6px 0 2px}
+.home-metro .metro{margin-top:0}
+.home-start .start{overflow-wrap:anywhere}
+
 /* 资讯 */
 .nlist{list-style:none;margin:0;padding:0}
 .nlist>li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;padding:9px 14px;border-bottom:1px solid var(--soft);align-items:start}

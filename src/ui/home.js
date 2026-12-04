@@ -1,4 +1,4 @@
-// 工作台：现在学什么
+// 工作台：最新资讯（R20 起首页第一块是资讯，不再有“概览”板块）
 import { esc } from '../util.js';
 import * as M from '../model.js';
 import * as store from '../store/index.js';
@@ -44,23 +44,84 @@ export function metroSvg(tracks, opts = {}) {
   return `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="各方向的学习线路图">${g}</svg>`;
 }
 
-// 还没有任何方向：引导用户自己设计路线
-function emptyHome() {
-  return homeAccountHtml() + `<div class="ph"><h1>开始设计你的学习路线</h1></div>
-    <div class="card start" style="margin-top:14px;padding:20px 22px">
+/* ---------- R20：首页纵向阅读流。资讯在最前，公共区域紧接着，笔记/待确认随后，在学与线路图收进折叠区 ---------- */
+// 资讯默认只露 3 条（手机）/ 5 条（电脑）；点“显示更多”在模块内存里记住展开，不新增存储标记
+let NEWS_MORE = false;
+
+// 还没有任何方向：三种开始方式。R20 起不再单独占一屏，而是接在资讯空状态与公共区域之后
+function startBlock() {
+  return `<section class="home-sec home-start" data-home-section="start">
+    <div class="ph"><h1>开始设计你的学习路线</h1></div>
+    <div class="card start" style="margin-top:10px;padding:20px 22px">
       <p class="lede" style="margin-top:0">这里还没有任何学习方向。方向和路线都由你决定，三种开始方式：</p>
       <div class="g3" style="margin-top:12px">
         <div class="opt"><b>和 Agent 一起规划</b><p class="small mut">说说你想学什么、学到哪了。Agent 会追问到清楚为止，你确认后才生成路线。</p><button class="btn pri" data-act="onboard">开始规划</button></div>
         <div class="opt"><b>从路线库挑</b><p class="small mut">现成的理论路线和前沿路线，加进来后可以随意裁剪、改写。</p><a class="btn" href="#/library">打开路线库</a></div>
         <div class="opt"><b>导入已有的</b><p class="small mut">把手上的学习大纲、课程目录、文档（HTML、PDF、Word、Markdown）导进来，生成你自己的路线。</p><a class="btn" href="#/import">导入文档</a></div>
-      </div></div>`;
+      </div></div></section>`;
+}
+
+// 最新资讯：手机和电脑共用同一份渲染，保证两端第一条是同一份内容
+function newsSection({ T, un, limit }) {
+  const max = NEWS_MORE ? 20 : limit;
+  const rows = un.slice(0, max).map(n => newsRow(n, { showTrack: true, compact: true })).join('');
+  const hasNews = M.news().length > 0;
+  const empty = rows ? '' : `<li><span></span><div class="fnt">${hasNews ? '都读完了。资讯每天早上 8 点更新。' : (T.length ? '还没有和你相关的资讯。可以在下面的方向资讯里自己挑，或者管理渠道。' : '还没有资讯。先选一个方向，之后这里会出现和你相关的资讯。')}</div><span></span></li>`;
+  const links = T.map(t => `<a class="chip" href="#/t/${t.id}/news">${esc(t.short || t.name)}资讯</a>`).join('');
+  const more = un.length > max ? `<button class="btn gh home-more" data-act="home-news-more">显示更多资讯</button>` : '';
+  const actions = un.length
+    ? `<button class="chip" data-act="${PICK.on ? 'pick-cancel' : 'pick-start'}" aria-pressed="${PICK.on}" title="勾选几条你觉得有关联的资讯，让 Agent 讲清楚它们之间的关系">${PICK.on ? '退出多选' : '多选解析'}</button><button class="btn sm gh" data-act="read-all">全部标为已读</button>`
+    : '';
+  return `<section class="home-sec home-news" data-home-section="news" aria-label="最新资讯">
+    <div class="sh"><h3>最新资讯</h3><span class="fnt small">每天早上 8 点更新</span><span class="r">${actions}</span></div>
+    <div class="card home-news-card"><ul class="nlist compact">${rows}${empty}</ul>
+      <div class="home-tools"><div class="chips">${links}<a class="chip" href="#/later">稍后读</a><a class="chip" href="#/channels">管理渠道</a></div>${more}</div></div>
+  </section>`;
+}
+
+// 公共区域：只给入口和一句话，不编造作者、条数，也不额外发请求
+function publicSection() {
+  const pub = cloud.supportsPublic();
+  return `<section class="home-sec home-public" data-home-section="public" aria-label="公共区域">
+    <div class="sh"><h3>公共区域</h3><span class="fnt small">别人公开的学习路线和笔记，可引用到自己的方向里</span></div>
+    <div class="card home-public-card">
+      <p class="mut">引用 = 复制一份到你自己的方向里，随你改；原作者更新时会显示成“有新进展”。</p>
+      <p class="fnt small">${pub ? '发布和收藏需要登录云端账号。' : '公共区域要接入云端之后才能用，不影响你自己按现在的方式学。'}</p>
+      <a class="btn pri" href="${pub ? '#/public' : '#/settings'}">${pub ? '打开公共区域' : '去设置里看看'}</a>
+    </div></section>`;
+}
+
+function notesSection(recent, n) {
+  return `<section class="home-sec home-notes" data-home-section="notes">
+    <div class="sh"><h3>最近笔记</h3><span class="r"><a class="btn sm gh" href="#/notes">全部笔记</a></span></div>
+    <div class="card"><ul class="lst">${recent.slice(0, n).map(([id, c]) => `<li><a href="#/notes/${id}" style="text-decoration:none">${esc(c.t.split('\n')[0].slice(0, 80))}</a>
+      <div class="meta">${c.at ? esc(stageLabel(c.at)) : '没有归类'}<span class="act"><button data-act="agent-card" data-id="${id}">和 Agent 聊</button></span></div></li>`).join('') || '<li class="fnt">还没有笔记。按 ⌘J / Ctrl+J 或点右下角“随手记”。</li>'}</ul></div></section>`;
+}
+
+function sugsSection(sugs, n) {
+  return `<section class="home-sec home-sugs" data-home-section="suggestions">
+    <div class="sh"><h3>待你确认</h3><span class="fnt small">点“应用”才会改路线</span><span class="r"><a class="btn sm gh" href="#/suggestions">全部待确认</a></span></div>
+    <div class="card">${sugs.slice(0, n).map(sugRow).join('') || '<p class="empty">没有待确认的建议。每周一的自动更新和学习 Agent 会在这里提出建议。</p>'}</div></section>`;
+}
+
+// 在学：默认折叠，标题一行 44px；展开后是原来的圆环（手机）/ 在学卡片（电脑）
+function doingSection(inner, doing) {
+  return `<details class="home-fold" data-home-section="doing"><summary>目前在学 · ${doing.length} 项</summary>
+    <div class="home-fold-body">${inner}</div></details>`;
+}
+
+// 线路图：R20 起从首页顶部挪到页面下方的折叠区，能力不变
+function metroSection(T) {
+  return `<details class="home-fold home-metro" data-home-section="metro"><summary>学习线路图 · ${T.length} 个方向</summary>
+    <div class="home-fold-body"><div class="card metro">${metroSvg(T)}
+      <div class="legend"><span><i class="f"></i>已学完</span><span><i></i>未学</span><span><i class="d"></i>你标为已掌握</span><span>虚线支线：自动整理出的前沿路线</span><span><i class="y"></i>7 天内有新进展</span></div></div></div></details>`;
 }
 
 export function renderHome() {
   const T = M.tracks(), doing = M.doing(), sugs = pendingSuggestions(), un = M.unread();
-  if (!T.length) return emptyHome();
-  un.sort((a, b) => (M.related(b) - M.related(a)) || (a.d < b.d ? 1 : -1));
-  const cards = store.all('cards'), recent = Object.entries(cards).sort((a, b) => b[1].c - a[1].c).slice(0, 4);
+  // R20：日期为主、related 只用来排同一天内的次序；排序在副本上做，不改 model 的缓存
+  const news = un.slice().sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (M.related(b) - M.related(a))));
+  const cards = store.all('cards'), recent = Object.entries(cards).sort((a, b) => b[1].c - a[1].c);
   const doingHtml = doing.map(x => {
     if (x.kind === 'stage') {
       // 先是等批改的自测题，再是第一个没掌握的任务（参考 DeepTutor 的下一步优先级）
@@ -76,27 +137,16 @@ export function renderHome() {
       ${left.slice(0, 2).map(i => `<label class="it"><input type="checkbox" data-done="${i.id}"><span class="tx">${esc(i.text)}</span></label>`).join('') || '<p class="small fnt">跟踪学习清单都完成了，有新进展时会自动补充。</p>'}
       <div class="row"><a class="btn sm" href="#/r/${encodeURIComponent(x.r.id)}">打开</a></div></div>`;
   }).join('');
-  return homeAccountHtml() + mobileHome({ T, doing, sugs, un, recent }) + `<div class="pc-only"><div class="ph"><h1>现在学什么</h1><span class="mut">${doing.length} 项在学，${sugs.length} 条建议等你确认</span>
-      <span class="r"><button class="btn" data-act="onboard">和 Agent 规划我的路线</button></span></div>
-    <div class="card metro">${metroSvg(T)}
-      <div class="legend"><span><i class="f"></i>已学完</span><span><i></i>未学</span><span><i class="d"></i>你标为已掌握</span><span>虚线支线：自动整理出的前沿路线</span><span><i class="y"></i>7 天内有新进展</span></div></div>
-    <div class="sh"><h3>在学</h3><span class="fnt small">每个方向的当前理论阶段，以及你在跟踪学习的前沿路线</span></div>
-    <div class="doing">${doingHtml || '<div class="card empty">所有阶段都学完了。去各方向的前沿路线挑一条“跟踪学习”。</div>'}</div>
-    <div class="g2">
-      <div><div class="sh"><h3>等你确认</h3><span class="fnt small">只有你点“应用”才会改路线</span></div>
-        <div class="card">${sugs.slice(0, 4).map(sugRow).join('') || '<p class="empty">没有待确认的建议。每周一的自动更新和学习 Agent 会在这里提出建议。</p>'}
-        ${sugs.length > 4 ? `<a class="btn gh" style="margin:6px 10px" href="#/suggestions">还有 ${sugs.length - 4} 条</a>` : ''}</div>
-        <div class="sh"><h3>最近笔记</h3><span class="r"><a class="btn sm gh" href="#/notes">全部笔记</a></span></div>
-        <div class="card"><ul class="lst">${recent.map(([id, c]) => `<li><a href="#/notes/${id}" style="text-decoration:none">${esc(c.t.split('\n')[0].slice(0, 80))}</a>
-          <div class="meta">${c.at ? esc(stageLabel(c.at)) : '没有归类'}<span class="act"><button data-act="agent-card" data-id="${id}">和 Agent 聊</button></span></div></li>`).join('') || '<li class="fnt">还没有笔记。按 ⌘J / Ctrl+J 或点右下角“随手记”。</li>'}</ul></div></div>
-      <div><div class="sh"><h3>未读资讯</h3><span class="r"><button class="chip" data-act="${PICK.on ? 'pick-cancel' : 'pick-start'}" aria-pressed="${PICK.on}" title="勾选几条你觉得有关联的资讯，让 Agent 讲清楚它们之间的关系">${PICK.on ? '退出多选' : '多选解析'}</button><button class="btn sm gh" data-act="read-all">全部标为已读</button></span></div>
-        <div class="card"><ul class="nlist compact">${un.slice(0, 7).map(n => newsRow(n, { showTrack: true, compact: true })).join('') || '<li><span></span><div class="fnt">都读完了。资讯每天早上 8 点更新。</div><span></span></li>'}</ul>
-        <div class="chips" style="padding:8px 12px;border-top:1px solid var(--soft)">${T.map(t => `<a class="chip" href="#/t/${t.id}/news" style="text-decoration:none">${esc(t.short || t.name)}资讯</a>`).join('')}</div></div></div>
-    </div></div>`;
+  const doingCards = doing.length ? `<div class="doing">${doingHtml}</div>` : '<div class="card empty">所有阶段都学完了。去各方向的前沿路线挑一条“跟踪学习”。</div>';
+  const doingRings = doing.length ? `<div class="rgs">${doing.map(ring).join('')}</div>` : '<p class="empty">所有阶段都学完了。去领域里挑一条前沿路线“跟踪学习”。</p>';
+  // 还没有任何方向：资讯空状态和公共区域照常排在最前，三种开始方式接在后面，不再独占一屏
+  if (!T.length) return homeAccountHtml() + `<div class="home-flow">${newsSection({ T, un: news, limit: 3 })}${publicSection()}${startBlock()}</div>`;
+  return homeAccountHtml()
+    + `<div class="m-only home-flow">${newsSection({ T, un: news, limit: 3 })}${publicSection()}${notesSection(recent, 2)}${sugsSection(sugs, 2)}${doingSection(doingRings, doing)}</div>`
+    + `<div class="pc-only home-flow">${newsSection({ T, un: news, limit: 5 })}${publicSection()}<div class="g2">${notesSection(recent, 4)}${sugsSection(sugs, 3)}</div>${doingSection(doingCards, doing)}${metroSection(T)}</div>`;
 }
 
-/* ---------- 手机首页：顶部横滑（目前在学 / 最新资讯 / 公共区域），其下最近笔记和待你确认 ---------- */
-const PANES = [['doing', '目前在学'], ['news', '最新资讯'], ['pub', '公共区域']];
+/* ---------- 手机：在学圆环（R20 起收进首页折叠区，不再是首屏横滑面板） ---------- */
 function ring(x) {
   const isS = x.kind === 'stage', t = x.t;
   const learn = isS ? null : x.r.learn || [], dn = isS ? x.s.prog.n : learn.filter(i => store.isDone(i.id)).length, tot = isS ? x.s.prog.total : learn.length;
@@ -106,25 +156,6 @@ function ring(x) {
       <circle cx="36" cy="36" r="29" fill="none" stroke="${t.color}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/>
       ${nw ? '<circle cx="60" cy="12" r="6" fill="var(--sig)" stroke="var(--card)" stroke-width="2"/>' : ''}<text x="36" y="41" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">${dn}/${tot}</text></svg>
     <span class="rg-t">${esc(isS ? x.s.title : x.r.title)}</span><span class="rg-k"><span>${esc(t.short || t.name)}</span> · <span>${isS ? '理论' : '前沿'}</span></span></a>`;
-}
-function mobileHome({ T, doing, sugs, un, recent }) {
-  const pub = cloud.supportsPublic();
-  const doingP = doing.length ? `<div class="rgs">${doing.map(ring).join('')}</div>` : '<p class="empty">所有阶段都学完了。去领域里挑一条前沿路线“跟踪学习”。</p>';
-  const newsP = `<ul class="nlist compact">${un.slice(0, 4).map(n => newsRow(n, { showTrack: true, compact: true })).join('') || '<li><span></span><div class="fnt">都读完了。资讯每天早上 8 点更新。</div><span></span></li>'}</ul>
-    <div class="chips pane-f">${T.map(t => `<a class="chip" href="#/t/${t.id}/news" style="text-decoration:none">${esc(t.short || t.name)}</a>`).join('')}</div>`;
-  const pubP = `<p class="mut">别人公开的学习路线，可以引用到自己的方向里，也可以看到他们的更新。</p>
-    <p class="fnt small" style="margin:6px 0 12px">${pub ? '正式版开放发布和收藏，现在可以预览。' : '登录云端之后才能使用。'}</p>
-    <a class="btn pri" href="${pub ? '#/public' : '#/settings'}">${pub ? '打开公共区域' : '去登录'}</a>`;
-  const body = { doing: doingP, news: newsP, pub: pubP };
-  return `<div class="m-only mh">
-    <div class="hseg" role="tablist">${PANES.map(([k, n], i) => `<button role="tab" data-act="h-go" data-i="${i}" aria-selected="${i === 0}">${n}</button>`).join('')}</div>
-    <div class="hstrip" id="hstrip">${PANES.map(([k, n]) => `<section class="hpane card" aria-label="${n}">${body[k]}</section>`).join('')}</div>
-    <div class="sh"><h3>最近笔记</h3><span class="r"><a class="btn sm gh" href="#/notes">全部</a></span></div>
-    <div class="card"><ul class="lst">${recent.slice(0, 4).map(([id, c]) => `<li><a href="#/notes/${id}" style="text-decoration:none">${esc(c.t.split('\n')[0].slice(0, 80))}</a>
-      <div class="meta">${c.at ? esc(stageLabel(c.at)) : '没有归类'}</div></li>`).join('') || '<li class="fnt">还没有笔记。点右下角的“＋”随手记一条。</li>'}</ul></div>
-    <div class="sh"><h3>待你确认</h3><span class="fnt small">点“应用”才会改路线</span></div>
-    <div class="card">${sugs.slice(0, 3).map(sugRow).join('') || '<p class="empty">没有待确认的建议。每周一的自动更新和学习 Agent 会在这里提出建议。</p>'}
-      ${sugs.length > 3 ? `<a class="btn gh" style="margin:6px 10px" href="#/suggestions">还有 ${sugs.length - 3} 条</a>` : ''}</div></div>`;
 }
 /* ---------- 首页账号卡（R1、R2）：首屏可见；登录入口从设置页搬到这里 ---------- */
 // 微信/QQ 只做「诚实未配置」入口：不拼不存在的 OAuth 端点、不发请求，未配置时禁用并解释原因。
@@ -381,12 +412,8 @@ document.addEventListener('input', e => {
   if (el && el.id === 'homeCloudEmail') HOME_ACCOUNT.email = String(el.value || '').trim();
 }, true);
 
-act('h-go', el => { const s = document.getElementById('hstrip'); if (s) s.scrollTo({ left: s.clientWidth * +el.dataset.i * 0.9, behavior: 'smooth' }); });
-document.addEventListener('scroll', e => {
-  const s = e.target; if (!(s && s.id === 'hstrip')) return;
-  const w = s.firstElementChild ? s.firstElementChild.offsetWidth + 10 : 1, i = Math.min(PANES.length - 1, Math.round(s.scrollLeft / w));
-  document.querySelectorAll('.hseg [role=tab]').forEach((b, k) => b.setAttribute('aria-selected', k === i));
-}, true);
+// R20：首页不再是横滑面板，“显示更多资讯”在模块内存里记住展开，不写存储
+act('home-news-more', () => { NEWS_MORE = true; refresh(); });
 
 // 手机：每个方向一个圆环，圆环 = 理论进度，黄点 = 前沿有新进展
 export function ringsHtml(tracks) {
