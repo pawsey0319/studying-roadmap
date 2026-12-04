@@ -46,9 +46,29 @@ import './ui/react.js';
 import './ui/tabsort.js';
 import './ui/floatwin.js';
 
-/* ---------- 工作台里的工具：笔记、商机、稍后读等不再是侧栏的一级入口 ---------- */
-const DESK_TABS = [['home', '概览'], ['notes', '笔记'], ['sessions', '学习记录'], ['later', '稍后读'], ['biz', '落地与商机'], ['suggestions', '待确认'], ['method', '学习方法'], ['library', '路线库'], ['import', '导入'], ['channels', '渠道']];
+/* ---------- 工作台一级导航只有五项：最新资讯、笔记、公共区域、路线库、学习方法 ----------
+   其余页面（学习记录、稍后读、落地与商机、待确认、导入、渠道）收进所属模块内部，用 moduleLinks() 给出稳定入口。
+   DESK_CONTEXT 把每个页面映射到它所属的一级导航，横条只按这个父级 key 渲染和记忆位置。 */
+const DESK_TABS = [['home', '最新资讯'], ['notes', '笔记'], ['public', '公共区域'], ['library', '路线库'], ['method', '学习方法']];
+const DESK_CONTEXT = Object.assign(Object.create(null), {
+  home: 'home', later: 'home', channels: 'home',
+  notes: 'notes', public: 'public',
+  library: 'library', import: 'library', suggestions: 'library', biz: 'library',
+  method: 'method', sessions: 'method',
+});
 const DESK_PAGES = DESK_TABS.map(([k]) => k);
+/* 模块内部导航：每项都常驻，即使内容为 0 也能点进去。首页的资讯内链由首页模块自己渲染，这里不重复。 */
+const MODULE_LINKS = {
+  home: [['home', '资讯', '#/'], ['later', '稍后读', '#/later'], ['channels', '管理渠道', '#/channels']],
+  library: [['library', '路线库', '#/library'], ['import', '导入文档', '#/import'], ['suggestions', '待确认', '#/suggestions'], ['biz', '落地与商机', '#/biz']],
+  method: [['method', '学习方法', '#/method'], ['sessions', '学习记录', '#/sessions']],
+};
+const MODULE_LABEL = { home: '资讯', library: '路线库', method: '学习方法' };
+function moduleLinks(deskPage, page) {
+  const items = MODULE_LINKS[deskPage];
+  if (!items || page === 'home') return '';
+  return `<nav class="module-links" aria-label="${MODULE_LABEL[deskPage]}内的其它页面">${items.map(([k, n, href]) => `<a href="${href}"${k === page ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+}
 
 /* ---------- 路由：#/  #/t/<方向>[/news][?s=阶段]  #/r/<路线>  #/notes[/<卡片>|/s/<阶段>]  #/biz  #/import  #/settings  #/later  #/suggestions ---------- */
 function parse() {
@@ -109,10 +129,12 @@ async function render(opts = {}) {
     // 'pass'：从登录页 / offline 回来时把标记摘掉，否则 CSS 会继续按门禁态排版。
     delete document.body.dataset.gate;
   }
+  const deskPage = DESK_CONTEXT[page];
   document.body.dataset.page = page === 'more' ? 'me' : page;
-  if (DESK_PAGES.includes(page)) html = deskBar(page, DESK_TABS) + html;
+  // 一级横条按所属模块（deskPage）渲染：子页也显示同一根五项横条，当前项是它的 parent。
+  if (deskPage) html = deskBar(deskPage, DESK_TABS) + moduleLinks(deskPage, page) + html;
   $('#view').innerHTML = html;
-  if (DESK_PAGES.includes(page)) afterDeskBar(page);
+  if (deskPage) afterDeskBar(deskPage);
   addBoardButtons($('#view'));
   renderNav(page, seg);
   after();
@@ -146,7 +168,7 @@ setRender(render);
 function renderNav(page, seg) {
   const tid = page === 't' ? seg[1] : page === 'r' ? (M.route(seg[1]) || {}).track : null;
   const cur = (p, id) => ((p === page && (!id || id === tid)) ? 'page' : 'false');
-  const homeOn = ['home', ...DESK_PAGES].includes(page);
+  const homeOn = !!DESK_CONTEXT[page] && DESK_CONTEXT[page] === 'home';
   $('#side').innerHTML = `<div class="brand"><i></i>我的学习路线</div>
     <a class="nav" href="#/" aria-current="${homeOn ? 'page' : 'false'}">工作台</a>
     <a class="nav" href="#/me" aria-current="${['me', 'more'].includes(page) ? 'page' : 'false'}">我的</a>
@@ -158,7 +180,8 @@ function renderNav(page, seg) {
     <a class="nav" href="#/library" aria-current="false" style="margin-top:4px"><span class="dot" style="background:none;border:1.5px dashed var(--faint)"></span>添加方向</a>
     <div class="ft"><button class="nav lang" data-act="lang" title="${isEn() ? '切换到中文' : 'Switch to English'}">${isEn() ? '中文' : 'English'}</button><a class="nav" href="#/settings" aria-current="${cur('settings')}">设置</a><p class="fnt small" id="syncState" style="padding:4px 10px"></p></div>`;
   const mt = page === 't' || page === 'r';
-  const deskTitle = { home: '工作台', notes: '笔记', later: '稍后读', biz: '落地与商机', suggestions: '待确认', method: '学习方法', library: '路线库', import: '导入', channels: '资讯渠道' }[page];
+  // 手机顶部标题：公共区域等新一级项也要有标题；子页沿用所属模块的名字。
+  const deskTitle = { home: '最新资讯', notes: '笔记', public: '公共区域', library: '路线库', method: '学习方法', sessions: '学习记录', later: '稍后读', biz: '落地与商机', suggestions: '待确认', import: '导入文档', channels: '资讯渠道' }[page];
   $('#mtop').innerHTML = mt ? `<div class="chips">${M.tracks().map(t => `<a class="chip" href="#/t/${t.id}" aria-pressed="${tid === t.id}" style="text-decoration:none${tid === t.id ? `;background:${t.color};border-color:${t.color};color:#fff` : ''}">${esc(t.short || t.name)}</a>`).join('')}</div>` : (deskTitle ? `<b>${deskTitle}</b>` : ({ search: '<b>搜索</b>' }[page] || ''));
   const ic = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const domainHref = M.tracks().length ? '#/t/' + (tid && M.track(tid) ? tid : M.track(UI().lastTrack) ? UI().lastTrack : M.tracks()[0].id) : '#/library';

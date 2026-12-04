@@ -305,13 +305,31 @@ details.nsplit>summary::after{content:'›';margin-left:auto;transition:transfor
 html.modal-open,body.modal-open{overflow:hidden}
 dialog{overscroll-behavior:contain}
 
-/* 工作台内的工具条：笔记、商机、稍后读等都在工作台里，不再和它并排 */
-.deskbar{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:0 0 8px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:12;background:var(--paper)}
+/* 工作台一级导航（v3.5 只有五项：最新资讯/笔记/公共区域/路线库/学习方法）。
+   R19：横条只提供横向滚动能力，点击时由 deskbar.js 直接设 scrollLeft，不做动画、不调用 scrollIntoView，
+   因此不会出现“点一下整行平移”。scroll-behavior:auto 防止浏览器把程序化赋值也变成平滑滚动；
+   overflow-anchor:none 防止内容插入时浏览器“滚动锚定”又挪一次位置。 */
+.deskbar{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:0 0 8px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:12;background:var(--paper);scroll-behavior:auto;overflow-anchor:none;overscroll-behavior-x:contain}
 .deskbar::-webkit-scrollbar{display:none}
-.deskbar .dk{flex:none;display:inline-flex;align-items:center;min-height:34px;padding:0 11px;border-radius:999px;color:var(--muted);text-decoration:none;font-size:13.5px;white-space:nowrap}
-.deskbar .dk:hover{background:var(--soft);color:var(--ink)}
-.deskbar .dk[aria-current=page]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+/* 选择器带 a 提高一点优先级，保证手机断点里的旧 min-height:36px 不会把触控目标压回 36px。 */
+.deskbar a.dk{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 9px;border-radius:999px;color:var(--muted);text-decoration:none;font:500 13.5px/1.65 var(--font);white-space:nowrap}
+.deskbar a.dk:hover{background:var(--soft);color:var(--ink)}
+.deskbar a.dk[aria-current=page]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .deskbar .dk-t{flex:none;font:600 13px var(--font-head);color:var(--faint);letter-spacing:.06em;margin-right:4px;padding-right:8px;border-right:1px solid var(--line)}
+
+/* 模块内部导航：一级项之外、原本也在工作台里的页面（稍后读/导入/待确认/学习记录等）从这里进入。
+   普通链接、可换行、44px 高；不是第二根 sticky 横条，也不用 role=tab 冒充同页选项。 */
+.module-links{display:flex;flex-wrap:wrap;align-items:center;gap:2px 2px;margin:0 0 14px;padding:0 0 6px;border-bottom:1px solid var(--line)}
+.module-links a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border-radius:var(--r-sm);color:var(--muted);text-decoration:none;font-size:13.5px;white-space:nowrap}
+.module-links a:hover{background:var(--soft);color:var(--ink)}
+.module-links a[aria-current=page]{color:var(--ink);font-weight:600;background:var(--soft)}
+
+/* 手机：五项自然宽度就能放下，“工作台”三字是冗余装饰（nav 仍有 aria-label 可访问名称）。
+   留着它会把 336px 的内容推到 362px 之外，逼出横向溢出，反而重新制造“点击就整行滑动”。 */
+@media (max-width:820px){
+  .deskbar .dk-t{display:none}
+  .deskbar{gap:2px}
+}
 
 /* 设置分区折叠 */
 details.set{padding:0}
