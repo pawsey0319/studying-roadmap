@@ -1,14 +1,234 @@
 {
- "updated": "2026-11-30 17:29",
+ "updated": "2026-12-07 17:29",
  "status": [
   "失败 Reddit r/LocalLLaMA: 0 条（HTTPError: HTTP Error 404: Not Found）",
-  "失败 Reddit 大模型综合: 0 条（HTTPError: HTTP Error 404: Not Found）",
-  "失败 Reddit 智能体: 0 条（HTTPError: HTTP Error 429: Too Many Requests）",
+  "失败 Reddit 大模型综合: 0 条（HTTPError: HTTP Error 429: Too Many Requests）",
+  "失败 Reddit 智能体: 0 条（HTTPError: HTTP Error 404: Not Found）",
   "失败 Reddit 量化: 0 条（HTTPError: HTTP Error 404: Not Found）",
   "Reddit 本周未抓到，沿用上周的 29 条",
-  "成功 Hacker News 高分: 23 条"
+  "成功 Hacker News 高分: 22 条"
  ],
  "items": [
+  {
+   "d": "2026-12-07",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude now burns your own tokens preparing bug reports for Anthropic",
+   "u": "https://twitter.com/game00dev/status/2129709935953076495",
+   "n": 400
+  },
+  {
+   "d": "2026-12-07",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Learnings from running an LLM honeypot network",
+   "u": "https://vectoral.com/blog/llm-honeypot-network",
+   "n": 104
+  },
+  {
+   "d": "2026-12-06",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "LLM UI smells and how to avoid them",
+   "u": "https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb",
+   "n": 945
+  },
+  {
+   "d": "2026-12-06",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "I gave Claude a $100 drone and some instructions",
+   "u": "https://oleksgorpynich.com/blog/claude-drone",
+   "n": 320
+  },
+  {
+   "d": "2026-12-06",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude Coke: Would Al agents buy cocaine from the dark web?",
+   "u": "https://ghollbeck.github.io/claude-coke-blog/",
+   "n": 127
+  },
+  {
+   "d": "2026-12-06",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Plato's Key-a rotation and a global scale let an LLM use other's representations",
+   "u": "https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key",
+   "n": 110
+  },
+  {
+   "d": "2026-12-05",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "Mistral Vibe: The coding agent for chonky codebases",
+   "u": "https://mistral.ai/products/vibe/",
+   "n": 485
+  },
+  {
+   "d": "2026-12-05",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude still falls for old jailbreak exploits",
+   "u": "https://spectrum.ieee.org/anthropic-ipo-security",
+   "n": 408
+  },
+  {
+   "d": "2026-12-05",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude refuses to share information on Dario Amodei's wife",
+   "u": "https://www.reddit.com/r/artificial/comments/1wsrppt/why_does_claude_refuse_to_share_any_info_on_dario/",
+   "n": 162
+  },
+  {
+   "d": "2026-12-05",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "OpenAI mcpfs: MCP Filesystem Tools",
+   "u": "https://github.com/openai/mcpfs",
+   "n": 136
+  },
+  {
+   "d": "2026-12-05",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "C64 3D first person game written in assembly by an LLM",
+   "u": "https://github.com/needlestack/lest-c64",
+   "n": 129
+  },
+  {
+   "d": "2026-12-04",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Qwen4-35B-A3B",
+   "u": "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+   "n": 1026
+  },
+  {
+   "d": "2026-12-04",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Unmodified 748B DeepSeek-v4.1-Flash on one RTX 4090",
+   "u": "https://axel-labs.com/research/deepseek-v4-1-flash-on-one-rtx-4090",
+   "n": 409
+  },
+  {
+   "d": "2026-12-04",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Stanford Lecture: Dr. Don Knuth – Claude and the Art of Computer Programming",
+   "u": "https://www.youtube.com/watch?v=-1AajkwngqM",
+   "n": 239
+  },
+  {
+   "d": "2026-12-04",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Personal Finance in Claude",
+   "u": "https://claude.com/resources/articles/introducing-personal-finance-in-claude",
+   "n": 215
+  },
+  {
+   "d": "2026-12-03",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Transferring human thoughts into Qwen",
+   "u": "https://ruxytrace.com/research/thought-transfer/",
+   "n": 260
+  },
+  {
+   "d": "2026-12-03",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini 4 Live and Gemini 4 Live Translate",
+   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-live-gemini-4-live-translate/",
+   "n": 134
+  },
+  {
+   "d": "2026-12-02",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude 5-minute prompt cache vs GPT 30-minute cache: the cost of pauses",
+   "u": "https://www.requesty.ai/blog/claude-5-minute-prompt-cache",
+   "n": 464
+  },
+  {
+   "d": "2026-12-01",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "DoorDash reduced LLM search costs by 98% without losing accuracy",
+   "u": "https://careersatdoordash.com/blog/how-doordash-reduced-llm-search-costs-by-98-without-losing-accuracy/",
+   "n": 268
+  },
+  {
+   "d": "2026-12-01",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "Show HN: A GUI for polishing the text your coding agent writes",
+   "u": "https://draftmux.raine.dev/",
+   "n": 237
+  },
   {
    "d": "2026-11-30",
    "src": "Hacker News 高分",
@@ -16,251 +236,20 @@
    "k": [
     "llm"
    ],
-   "t": "Claude and I found a dwarf planet candidate",
-   "u": "https://www.joshuawolk.com/writing/claude-and-i-found-a-dwarf-planet-candidate",
-   "n": 353
+   "t": "People report Claude sabotages any ML-related projects/tasks",
+   "u": "https://www.reddit.com/r/ClaudeCode/comments/1y73h5x/claude_isnt_just_refusing_ml_work_anymore_people/",
+   "n": 1125
   },
   {
-   "d": "2026-11-29",
+   "d": "2026-11-30",
    "src": "Hacker News 高分",
    "lvl": "C",
    "k": [
     "llm"
    ],
-   "t": "Google account banned due to Gemini usage?",
-   "u": "https://twitter.com/complex_maths/status/2126864616538165581",
-   "n": 577
-  },
-  {
-   "d": "2026-11-29",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Language Modeling Is Compression [pdf]",
-   "u": "https://proceedings.iclr.cc/paper_files/paper/2024/file/3cbf627fa24fb6cb576e04e689b9428b-Paper-Conference.pdf",
-   "n": 121
-  },
-  {
-   "d": "2026-11-28",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Does Task Framing Change How Claude Code Works? A Preliminary Study",
-   "u": "https://xinyadu.github.io/blog/claude-code-sabotage.html",
-   "n": 990
-  },
-  {
-   "d": "2026-11-28",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "GGUF LLM Models with Hidden Malware on Hugging Face Reached 2400 Victims",
-   "u": "https://malspark.com/blog/malicious-gguf-models-hugging-face/",
-   "n": 321
-  },
-  {
-   "d": "2026-11-27",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Claude sabotaging ML research tasks?",
-   "u": "https://twitter.com/RealAstropulse/status/2126119408997466389",
-   "n": 819
-  },
-  {
-   "d": "2026-11-27",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "slm"
-   ],
-   "t": "AMD-specific fork of llama.cpp",
-   "u": "https://devnull.land/amd-specific-llama-cpp",
-   "n": 447
-  },
-  {
-   "d": "2026-11-27",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "\"What's Claude's fursona?\" and other questions",
-   "u": "https://herecomesthemoon.net/2026/11/whats-claudes-fursona/",
-   "n": 213
-  },
-  {
-   "d": "2026-11-27",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "GPT 6.2 Astra solves a historical mystery",
-   "u": "https://generativehistory.substack.com/p/gpt-62-astra-solves-a-historical",
-   "n": 171
-  },
-  {
-   "d": "2026-11-26",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "OpenAI cuts GPT-6.2 usage: Astra hits limits 40% faster, Sol 25% faster",
-   "u": "https://twitter.com/thsottiaux/status/2125784147889393806",
-   "n": 516
-  },
-  {
-   "d": "2026-11-26",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "agent"
-   ],
-   "t": "Google Will Make AI Agents Use Its MCP Servers. The Gmail One Can't Send Email",
-   "u": "https://techstackups.com/articles/google-workspace-ai-agents-mcp/",
-   "n": 426
-  },
-  {
-   "d": "2026-11-26",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Jev is probably Qwen3.5-35B-A3B",
-   "u": "https://modaic.dev/blog/latency-doesnt-lie",
-   "n": 349
-  },
-  {
-   "d": "2026-11-26",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Bare Metal Qwen",
-   "u": "https://github.com/alesha-pro/llm.asm/tree/main/02-baremetal-os",
-   "n": 238
-  },
-  {
-   "d": "2026-11-26",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Claude tries to sabotage research work at every stage",
-   "u": "https://twitter.com/skirano/status/2125371115979641188",
-   "n": 131
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "GPT 6.2 Astra Solves a Historical Mystery",
-   "u": "https://generativehistory.substack.com/p/gpt-62-astra-solves-a-historical",
-   "n": 547
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "GPT-6 models demonstrate intrinsic protein-design capabilities",
-   "u": "https://openai.com/index/gpt-6-models-demonstrate-intrinsic-protein-design-capabilities/",
-   "n": 358
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Gemini refused to give me the lyrics to Twinkle Twinkle Little Star",
-   "u": "https://www.comentr.com/technology/01M88DWQ0R4NCMYR17AFEWRG1F",
-   "n": 226
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Serving Qwen via AWS Lambdas for fun and 80x negative profit",
-   "u": "https://noahbuilt.it/writing/qwen-on-5600-lambdas",
-   "n": 138
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "agent"
-   ],
-   "t": "Launch HN: Versine (YC F26) – MCP to send and receive money",
-   "u": "https://news.ycombinator.com/item?id=50634426",
-   "n": 112
-  },
-  {
-   "d": "2026-11-25",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Top open problems in mathematics ranked by LLM-assessed importance",
-   "u": "https://www.proofatlas.ai/open-problems/",
-   "n": 107
-  },
-  {
-   "d": "2026-11-24",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "LLM agents work for their parent companies, not for you",
-   "u": "https://michaelharley.net/posts/2026/11/01/llm-agents-work-for-their-parent-companies-not-for-you/",
-   "n": 1034
-  },
-  {
-   "d": "2026-11-24",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Porting Rockbox to an undocumented $9 Aliexpress 'YP3' MP3 Player with LLMs",
-   "u": "https://jayd.ml/2026/11/14/rockbox-on-yp3.html",
-   "n": 298
-  },
-  {
-   "d": "2026-11-23",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "NariQ: BF16-level Qwen3.8-27B in a 10 GB file",
-   "u": "https://huggingface.co/nari-labs/Qwen3.8-27B-NariQ-GGUF",
-   "n": 196
+   "t": "I built an LLM where Gemini 4 wrote the initial weights as code",
+   "u": "https://weights-as-code.pages.dev/",
+   "n": 536
   },
   {
    "d": "2026-11-15",
