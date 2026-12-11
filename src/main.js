@@ -124,7 +124,8 @@ async function render(opts = {}) {
   if (gate === 'offline') {
     // 属性必须一起写上，base.css 的 `body[data-gate=offline] .wrap>.note[data-gate-note]` 才生效。
     document.body.dataset.gate = 'offline';
-    html = `<p class="note" data-gate-note="offline">当前版本还没有接入云端，学习数据和 AI 配置只保存在这台设备上。</p>` + html;
+    // R20-A：首页不再出现任何云同步说明条（账号与同步只在设置里）；其他页面的离线条保持原样。
+    if (page !== 'home') html = `<p class="note" data-gate-note="offline">当前版本还没有接入云端，学习数据和 AI 配置只保存在这台设备上。</p>` + html;
   } else if (document.body.dataset.gate) {
     // 'pass'：从登录页 / offline 回来时把标记摘掉，否则 CSS 会继续按门禁态排版。
     delete document.body.dataset.gate;
@@ -169,6 +170,7 @@ function renderNav(page, seg) {
   const tid = page === 't' ? seg[1] : page === 'r' ? (M.route(seg[1]) || {}).track : null;
   const cur = (p, id) => ((p === page && (!id || id === tid)) ? 'page' : 'false');
   const homeOn = !!DESK_CONTEXT[page] && DESK_CONTEXT[page] === 'home';
+  const syncStatus = page === 'home' ? '' : '<p class="fnt small" id="syncState" style="padding:4px 10px"></p>';
   $('#side').innerHTML = `<div class="brand"><i></i>我的学习路线</div>
     <a class="nav" href="#/" aria-current="${homeOn ? 'page' : 'false'}">工作台</a>
     <a class="nav" href="#/me" aria-current="${['me', 'more'].includes(page) ? 'page' : 'false'}">我的</a>
@@ -178,7 +180,7 @@ function renderNav(page, seg) {
     ${M.tracks().map(t => { const st = M.state(t.id); return `<a class="nav" href="#/t/${t.id}" aria-current="${tid === t.id ? 'page' : 'false'}"><span class="dot" style="background:${t.color}"></span>${esc(t.name)}<span class="n">${st.doneStages}/${st.stages.length}</span></a>`; }).join('')}
     ${M.tracks().length ? '' : '<p class="fnt small" style="padding:2px 10px 6px">还没有方向</p>'}
     <a class="nav" href="#/library" aria-current="false" style="margin-top:4px"><span class="dot" style="background:none;border:1.5px dashed var(--faint)"></span>添加方向</a>
-    <div class="ft"><button class="nav lang" data-act="lang" title="${isEn() ? '切换到中文' : 'Switch to English'}">${isEn() ? '中文' : 'English'}</button><a class="nav" href="#/settings" aria-current="${cur('settings')}">设置</a><p class="fnt small" id="syncState" style="padding:4px 10px"></p></div>`;
+    <div class="ft"><button class="nav lang" data-act="lang" title="${isEn() ? '切换到中文' : 'Switch to English'}">${isEn() ? '中文' : 'English'}</button><a class="nav" href="#/settings" aria-current="${cur('settings')}">设置</a>${syncStatus}</div>`;
   const mt = page === 't' || page === 'r';
   // 手机顶部标题：公共区域等新一级项也要有标题；子页沿用所属模块的名字。
   const deskTitle = { home: '最新资讯', notes: '笔记', public: '公共区域', library: '路线库', method: '学习方法', sessions: '学习记录', later: '稍后读', biz: '落地与商机', suggestions: '待确认', import: '导入文档', channels: '资讯渠道' }[page];

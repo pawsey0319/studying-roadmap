@@ -44,11 +44,13 @@ export function metroSvg(tracks, opts = {}) {
   return `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="各方向的学习线路图">${g}</svg>`;
 }
 
-/* ---------- R20：首页纵向阅读流。资讯在最前，公共区域紧接着，笔记/待确认随后，在学与线路图收进折叠区 ---------- */
+/* ---------- R20-A：首页纵向阅读流。资讯在最前，笔记/待确认随后，在学与线路图收进折叠区 ----------
+   R20-A（2026-12-08）：公共区域与账号/云同步不再嵌入首页。公共区域保留独立入口 #/public，
+   账号与同步留在设置 #/settings；首页只保留资讯与学习内容，不另加云同步说明条。 */
 // 资讯默认只露 3 条（手机）/ 5 条（电脑）；点“显示更多”在模块内存里记住展开，不新增存储标记
 let NEWS_MORE = false;
 
-// 还没有任何方向：三种开始方式。R20 起不再单独占一屏，而是接在资讯空状态与公共区域之后
+// 还没有任何方向：三种开始方式。R20 起接在资讯空状态之后，不再单独占一屏
 function startBlock() {
   return `<section class="home-sec home-start" data-home-section="start">
     <div class="ph"><h1>开始设计你的学习路线</h1></div>
@@ -79,17 +81,7 @@ function newsSection({ T, un, limit }) {
   </section>`;
 }
 
-// 公共区域：只给入口和一句话，不编造作者、条数，也不额外发请求
-function publicSection() {
-  const pub = cloud.supportsPublic();
-  return `<section class="home-sec home-public" data-home-section="public" aria-label="公共区域">
-    <div class="sh"><h3>公共区域</h3><span class="fnt small">别人公开的学习路线和笔记，可引用到自己的方向里</span></div>
-    <div class="card home-public-card">
-      <p class="mut">引用 = 复制一份到你自己的方向里，随你改；原作者更新时会显示成“有新进展”。</p>
-      <p class="fnt small">${pub ? '发布和收藏需要登录云端账号。' : '公共区域要接入云端之后才能用，不影响你自己按现在的方式学。'}</p>
-      <a class="btn pri" href="${pub ? '#/public' : '#/settings'}">${pub ? '打开公共区域' : '去设置里看看'}</a>
-    </div></section>`;
-}
+// 公共区域摘要卡已按 R20-A 从首页移除（入口保留在工作台 #/public，不再嵌进资讯流）
 
 function notesSection(recent, n) {
   return `<section class="home-sec home-notes" data-home-section="notes">
@@ -139,11 +131,14 @@ export function renderHome() {
   }).join('');
   const doingCards = doing.length ? `<div class="doing">${doingHtml}</div>` : '<div class="card empty">所有阶段都学完了。去各方向的前沿路线挑一条“跟踪学习”。</div>';
   const doingRings = doing.length ? `<div class="rgs">${doing.map(ring).join('')}</div>` : '<p class="empty">所有阶段都学完了。去领域里挑一条前沿路线“跟踪学习”。</p>';
-  // 还没有任何方向：资讯空状态和公共区域照常排在最前，三种开始方式接在后面，不再独占一屏
-  if (!T.length) return homeAccountHtml() + `<div class="home-flow">${newsSection({ T, un: news, limit: 3 })}${publicSection()}${startBlock()}</div>`;
-  return homeAccountHtml()
-    + `<div class="m-only home-flow">${newsSection({ T, un: news, limit: 3 })}${publicSection()}${notesSection(recent, 2)}${sugsSection(sugs, 2)}${doingSection(doingRings, doing)}</div>`
-    + `<div class="pc-only home-flow">${newsSection({ T, un: news, limit: 5 })}${publicSection()}<div class="g2">${notesSection(recent, 4)}${sugsSection(sugs, 3)}</div>${doingSection(doingCards, doing)}${metroSection(T)}</div>`;
+  // R20-A：还没有任何方向时，资讯空状态之后直接是三种开始方式（公共区域不再嵌在首页）
+  const flow = !T.length
+    ? `<div class="home-flow">${newsSection({ T, un: news, limit: 3 })}${startBlock()}</div>`
+    : `<div class="m-only home-flow">${newsSection({ T, un: news, limit: 3 })}${notesSection(recent, 2)}${sugsSection(sugs, 2)}${doingSection(doingRings, doing)}</div>`
+      + `<div class="pc-only home-flow">${newsSection({ T, un: news, limit: 5 })}<div class="g2">${notesSection(recent, 4)}${sugsSection(sugs, 3)}</div>${doingSection(doingCards, doing)}${metroSection(T)}</div>`;
+  // R20-A：首页不再拼接账号卡，也不再渲染任何云同步说明条。账号与同步控件只留在设置页，
+  // 未接云时由 main.js 的其他页面保留原有提示；#/public 仍是工作台的独立一级入口。
+  return flow;
 }
 
 /* ---------- 手机：在学圆环（R20 起收进首页折叠区，不再是首屏横滑面板） ---------- */

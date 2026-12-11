@@ -119,8 +119,8 @@ export async function renderSettings() {
     <details class="card set"${OA}><summary><h3>账号与云端同步</h3><span class="chev">›</span></summary><div class="set-b">
       ${cloud.available() ? (cloud.signedIn() ? `<p class="small">已登录（${esc(cloud.backendName())}）：${esc(cloud.email())}。${cloud.error ? `<span class="err">同步失败：${esc(cloud.error)}</span>` : cloud.lastSync() ? '最后同步 ' + new Date(cloud.lastSync()).toLocaleString('zh-CN', { hour12: false }) : ''}</p>
           <div class="sa"><button class="btn" data-act="cloud-sync">立即同步</button><button class="btn gh" data-act="cloud-out">退出登录</button>${cloud.canDelete() ? '<button class="btn gh" data-act="cloud-del">注销账号</button>' : ''}</div>`
-        : `${cloud.justMigrated() ? '<p class="note small">云端已经换到新的服务器。用同一个邮箱重新登录一次，这台设备上的数据会自动推上去。</p>' : ''}<p class="hint">邮箱验证码登录已经搬到首页。登录后进度、调整、笔记、导入的路线会保存到云端，任何设备登录都能看到；非秘密的模型方式选择也会跟着账号走。AI 的 Key 和原始对话不会上传。</p>
-          <div class="sa"><button class="btn pri" data-act="home-login-jump">去首页登录</button></div>`)
+        : `${cloud.justMigrated() ? '<p class="note small">云端已经换到新的服务器。用同一个邮箱重新登录一次，这台设备上的数据会自动推上去。</p>' : ''}<p class="hint">邮箱验证码登录在独立登录页。登录后进度、调整、笔记、导入的路线会保存到云端，任何设备登录都能看到；非秘密的模型方式选择也会跟着账号走。AI 的 Key 和原始对话不会上传。</p>
+          <div class="sa"><button class="btn pri" data-act="home-login-jump">去登录页登录</button></div>`)
       : '<p class="hint">这个网站还没有接云端（仓库里没有 config.json）。可以用下面的 GitHub Gist 同步。</p>'}
       <h3 style="margin-top:18px">GitHub Gist 同步（备用）</h3>
       <p class="small mut" id="gistState">${gist.enabled() ? (gist.error ? '同步失败：' + esc(gist.error) : gist.lastSync() ? '已同步，最后一次 ' + new Date(gist.lastSync()).toLocaleString('zh-CN', { hour12: false }) : '已开启') : '没有开启。'}</p>
@@ -155,7 +155,7 @@ document.addEventListener('submit', async e => {
   $('#rmMsg').innerHTML = err ? `<span class="err">${esc(err)}</span>` : cfg.on ? `已设好：每天 ${f.t.value} 提醒` : '已关闭提醒';
 });
 function hostedHtml(c) {
-  if (!cloud.signedIn()) return '<p class="small err">先在首页用邮箱登录，才能用平台模型。<a href="#/" data-act="home-login-jump">去首页登录</a></p>';
+  if (!cloud.signedIn()) return '<p class="small err">先在登录页用邮箱登录，才能用平台模型。<a href="#/" data-act="home-login-jump">去登录页登录</a></p>';
   const h = hostedInfo || {};
   const text = capOf('textCapability', h);
   if (!hostedInfo) return '<p class="small" role="status">正在加载平台模型与额度…（不影响其他设置）</p>';
@@ -255,7 +255,7 @@ act('ai-test', async () => {
 act('prof-save', () => { store.put('meta', 'profile', $('#prof').value.trim()); store.put('meta', 'memory', $('#mem').value.trim()); toast('已保存'); });
 act('track-vis', el => { const u = store.ui(); u.hiddenTracks = u.hiddenTracks || {}; u.hiddenTracks[el.dataset.id] = !u.hiddenTracks[el.dataset.id]; store.saveUi(); refresh(); });
 act('cloud-sync', async () => { await cloud.syncNow(); refresh(); });
-// R1：登录入口已搬到首页，设置页只做跳转，不重复实现验证码表单
+// R20-A：登录入口在独立登录页，设置页只做跳转（回到根路由，由登录门禁渲染登录页），不重复实现验证码表单
 act('home-login-jump', () => { location.hash = '#/'; });
 act('cloud-out', () => { cloud.signOut(); refresh(); });
 act('gist-sync', async () => { await gist.syncNow(); refresh(); });

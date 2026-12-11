@@ -134,9 +134,24 @@ test('G17 cloud.js 未被门禁污染', () => {
   assert.doesNotMatch(cloudSrc, /gateDecision|renderGate/);
 });
 
-test('G18 offline 说明条带 data-gate-note，且 pass 时摘掉 data-gate', () => {
+test('G18 offline 说明条带 data-gate-note（R20-A：仅非首页），且 pass 时摘掉 data-gate', () => {
   assert.match(main, /dataset\.gate = 'offline'/);
   assert.ok(main.includes('data-gate-note="offline"'), '说明条需要 data-gate-note 才能被 CSS 命中');
+  // R20-A：首页不再出现任何云同步说明条；说明条只对其他页面拼接，其他页行为不变。
+  assert.match(main, /if \(page !== 'home'\) html = `<p class="note" data-gate-note="offline">/, 'offline 说明条必须跳过首页');
   // 'pass' 分支必须删掉标记，否则从登录页/offline 回来后 CSS 继续按门禁态排版。
   assert.match(main, /else if \(document\.body\.dataset\.gate\) \{[\s\S]*?delete document\.body\.dataset\.gate;/);
+});
+
+test('G19 R20-A 首页移除账号卡后，登录门禁仍渲染原登录表单', () => {
+  assert.match(home, /export function homeAccountHtml/, '账号卡实现保留，供门禁复用');
+  assert.match(main, /homeAccountHtml\(\)/, '登录门禁仍调用原账号卡');
+  assert.match(main, /if \(!available\) return 'offline';/, '未接云仍放行学习（不锁死）');
+  const homeRender = home.slice(home.indexOf('export function renderHome()'));
+  assert.doesNotMatch(homeRender.slice(0, homeRender.indexOf('\n}')), /homeAccountHtml\(\)/, '首页 renderHome 不再拼接账号卡');
+});
+
+test('G20 R20-A 桌面侧栏的同步状态只在非首页渲染', () => {
+  assert.match(main, /const syncStatus = page === 'home' \? '' : '<p[^>]+id="syncState"/);
+  assert.match(main, /设置<\/a>\$\{syncStatus\}<\/div>/);
 });

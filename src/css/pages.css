@@ -115,9 +115,6 @@
 .home-tools .chips{gap:6px;min-width:0;flex:1 1 auto}
 .home-tools .chip{display:inline-flex;align-items:center;min-height:30px;overflow-wrap:anywhere}
 .home-more{margin-left:auto}
-.home-public-card{padding:14px 16px;min-height:112px;max-height:136px;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.home-public-card p{margin:0;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
-.home-public-card .btn{align-self:flex-start;margin-top:2px}
 .home-fold{margin-top:18px;border:1px solid var(--line);background:var(--card);border-radius:var(--r)}
 .home-fold>summary{display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:13.5px;color:var(--muted);cursor:pointer;list-style:none}
 .home-fold>summary::-webkit-details-marker{display:none}

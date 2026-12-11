@@ -28,6 +28,9 @@ function remember(page, nav) {
   writeStore();
 }
 function scheduleSave(page, nav) {
+  // F1（t7 复审）：被替换掉的旧 nav 的延迟 scroll 事件不得取消新页面待保存的回调，
+  // 否则新页自己的滚动位置会永远落不了盘（取消后只排了一个 remember 会拒绝的帧）。
+  if (!nav || nav.isConnected === false) return;
   if (writeRaf) cancelAnimationFrame(writeRaf);
   writeRaf = requestAnimationFrame(() => {
     writeRaf = 0;
@@ -114,6 +117,11 @@ export function afterDeskBar(page) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const tab = e.target && e.target.closest ? e.target.closest('.dk') : null;
     if (!tab || (typeof nav.contains === 'function' && !nav.contains(tab))) return;
+    // F1（t7 复审）：页面已经重渲染、旧 nav（或旧 tab）被移出文档时，浏览器仍可能把排队的
+    // click 派给它。必须在任何共享副作用之前停住：既不 cancelAnimationFrame 掉新页待保存的回调，
+    // 也不写/清 pendingCenter，否则新页会继承旧横条的滚动位置（480 覆盖 300）。
+    if (nav.isConnected === false) return;
+    if (tab.isConnected === false) return;
     if (writeRaf) { cancelAnimationFrame(writeRaf); writeRaf = 0; }
     centerTab(nav, tab); // 同步做一次必要的可见性修正，不启动任何动画
     remember(page, nav);

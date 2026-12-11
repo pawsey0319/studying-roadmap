@@ -702,6 +702,183 @@ test('R19 a scroll event fired on a detached nav is never persisted', () => {
   } finally { dom.restore(); }
 });
 
+/* ===== F1（t7 复审）：断连的横条/标签的延迟事件不得污染新页面，也不得取消新页保存 ===== */
+// 这些用例都驱动真实 src/ui/deskbar.js，stub 只提供 DOM/存储；证明的是事件裁决与状态机，
+// 不能替代真机或真实登录态下的视觉/交互验收。
+
+test('R19 a click on a detached nav never writes the next page navigation intent (F1)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120, library: 300 }));
+    const old = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(old.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    // 页面重渲染：旧横条被移出文档、新横条接替；浏览器仍可能把排队中的 click 派给旧节点。
+    // stub 这里只翻转 nav.isConnected：真实浏览器里被移除 nav 的子节点同样断连，
+    // 这条用例专门锁 nav 守卫这一半（tab 守卫由「detached tab inside a live nav」覆盖）。
+    old.nav.isConnected = false;
+    old.nav.scrollLeft = 480;
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    const detachedLibrary = old.items.find(i => i.dataset.deskKey === 'library');
+    old.nav.listeners.click({ button: 0, target: { closest: () => detachedLibrary } });
+    // 目标页挂载：必须恢复自己保存的 300，而不是旧横条当时的 480。
+    const next = makeNav('library', DESK_TABS_FIXTURE);
+    installNav(next.nav);
+    afterDeskBar('library');
+    dom.flushRaf();
+    assert.equal(next.nav.scrollLeft, 300, '断连旧 nav 的 click 不得把自己的 480 写成新页的导航意图');
+    assert.deepEqual(__positionsForTest().notes, 120, '旧页保存位置也不得被改动');
+  } finally { dom.restore(); }
+});
+
+test('R19 a detached nav click neither clears nor overwrites a valid pending intent (F1)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120, library: 300 }));
+    const old = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(old.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    // 新横条上的合法点击：从源位置跳到「路线库」，这是目标页应当继承的意图。
+    const liveLibrary = live.items.find(i => i.dataset.deskKey === 'library');
+    live.nav.listeners.click({ button: 0, target: { closest: () => liveLibrary } });
+    const intent = live.nav.scrollLeft;
+    // 旧横条排队中的 click 随后才到（点「首页」会把意图清成 null，点「路线库」会用 480 覆盖）。
+    // stub 这里只翻转 nav.isConnected：真实浏览器里被移除 nav 的子节点同样断连，
+    // 这条用例专门锁 nav 守卫这一半（tab 守卫由「detached tab inside a live nav」覆盖）。
+    old.nav.isConnected = false;
+    old.nav.scrollLeft = 480;
+    const detachedHome = old.items.find(i => i.dataset.deskKey === 'home');
+    old.nav.listeners.click({ button: 0, target: { closest: () => detachedHome } });
+    const next = makeNav('library', DESK_TABS_FIXTURE);
+    installNav(next.nav);
+    afterDeskBar('library');
+    dom.flushRaf();
+    assert.equal(next.nav.scrollLeft, intent, '合法意图既不能被旧 click 清空，也不能被它覆盖');
+  } finally { dom.restore(); }
+});
+
+test('R19 a detached nav click never cancels the live page pending save (F1)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    // makeDom 的 cancelAnimationFrame 是空实现，看不出“被取消”；这里换成可追踪的帧表。
+    const frames = new Map();
+    let seq = 0;
+    globalThis.requestAnimationFrame = fn => { const id = ++seq; frames.set(id, fn); return id; };
+    globalThis.cancelAnimationFrame = id => { frames.delete(id); };
+    const flush = () => { const queued = [...frames.values()]; frames.clear(); for (const fn of queued) fn(0); };
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120 }));
+    const old = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(old.nav);
+    afterDeskBar('notes');
+    flush();
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    flush();
+    // 新页刚滚到 210，保存帧还在排队。
+    live.nav.scrollLeft = 210;
+    live.nav.listeners.scroll();
+    // 旧横条排队中的 click 到来：不得取消这个待保存回调。
+    // stub 这里只翻转 nav.isConnected：真实浏览器里被移除 nav 的子节点同样断连，
+    // 这条用例专门锁 nav 守卫这一半（tab 守卫由「detached tab inside a live nav」覆盖）。
+    old.nav.isConnected = false;
+    old.nav.listeners.click({ button: 0, target: { closest: () => old.items[3] } });
+    flush();
+    assert.equal(__positionsForTest().notes, 210, '新页待保存的位置不得被旧 click 取消掉');
+  } finally { dom.restore(); }
+});
+
+test('R19 a click on a detached tab inside a live nav is rejected before shared state (F1)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120, library: 300 }));
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    dom.flushRaf();
+    // 横条还在文档里，但被点的标签已随局部刷新被移出。
+    const library = live.items.find(i => i.dataset.deskKey === 'library');
+    library.isConnected = false;
+    live.nav.listeners.click({ button: 0, target: { closest: () => library } });
+    const next = makeNav('library', DESK_TABS_FIXTURE);
+    installNav(next.nav);
+    afterDeskBar('library');
+    dom.flushRaf();
+    assert.equal(next.nav.scrollLeft, 300, '断连标签的 click 不得给下一页留下导航意图');
+  } finally { dom.restore(); }
+});
+
+test('R19 a scroll event on a detached nav never cancels the live page pending save (F1)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    const frames = new Map();
+    let seq = 0;
+    globalThis.requestAnimationFrame = fn => { const id = ++seq; frames.set(id, fn); return id; };
+    globalThis.cancelAnimationFrame = id => { frames.delete(id); };
+    const flush = () => { const queued = [...frames.values()]; frames.clear(); for (const fn of queued) fn(0); };
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120 }));
+    const old = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(old.nav);
+    afterDeskBar('notes');
+    flush();
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    flush();
+    live.nav.scrollLeft = 210;
+    live.nav.listeners.scroll();
+    // 旧横条排队中的 scroll 事件到来：它自己会拒绝保存，但不得顺手取消新页的保存帧。
+    old.nav.isConnected = false;
+    old.nav.scrollLeft = 480;
+    old.nav.listeners.scroll();
+    flush();
+    assert.equal(__positionsForTest().notes, 210, '新页待保存的位置不得被旧 scroll 取消');
+  } finally { dom.restore(); }
+});
+
+test('R19 a live scroll queued before the nav detaches must not persist the stale position (F2)', () => {
+  const dom = makeDom();
+  try {
+    __resetDeskbarForTest();
+    // makeDom 的 cancelAnimationFrame 是空实现，这里换成可追踪的帧表，才能断言“确实排到一帧”。
+    const frames = new Map();
+    let seq = 0;
+    globalThis.requestAnimationFrame = fn => { const id = ++seq; frames.set(id, fn); return id; };
+    globalThis.cancelAnimationFrame = id => { frames.delete(id); };
+    const flush = () => { const queued = [...frames.values()]; frames.clear(); for (const fn of queued) fn(0); };
+    dom.store.set('lh.deskbar.scroll.v3', JSON.stringify({ notes: 120 }));
+    const live = makeNav('notes', DESK_TABS_FIXTURE);
+    installNav(live.nav);
+    afterDeskBar('notes');
+    flush();
+    assert.equal(__positionsForTest().notes, 120, '先恢复到历史 120');
+    // 横条还在文档里时滚动：scheduleSave 的入口守卫会合法通过，排下一个保存帧。
+    live.nav.scrollLeft = 480;
+    live.nav.listeners.scroll();
+    assert.equal(frames.size, 1, 'connected 状态的 scroll 必须且只能排一个保存帧');
+    // 保存帧还没跑完，页面就重渲染把横条移出文档；此刻只剩 remember() 的断连守卫能挡住 480。
+    live.nav.isConnected = false;
+    flush();
+    assert.equal(__positionsForTest().notes, 120, '排队后才断连的横条不得把 480 写进内存');
+    const raw = JSON.parse(dom.store.get('lh.deskbar.scroll.v3'));
+    assert.equal(raw.notes, 120, 'sessionStorage 也必须仍是历史 120，不能被 480 覆盖');
+  } finally { dom.restore(); }
+});
+
 test('wiring: main.js composes the five-item bar, inserts it, then calls afterDeskBar with the parent key', () => {
   const main = readSrc('src/main.js');
   assert.equal((main.match(/installEdgeBack\(/g) || []).length, 1, 'installEdgeBack 调用点必须恰好 1 处');
