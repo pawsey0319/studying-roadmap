@@ -1,14 +1,322 @@
 {
- "updated": "2026-12-14 23:18",
+ "updated": "2026-12-21 14:54",
  "status": [
   "失败 Reddit r/LocalLLaMA: 0 条（HTTPError: HTTP Error 404: Not Found）",
-  "失败 Reddit 大模型综合: 0 条（HTTPError: HTTP Error 429: Too Many Requests）",
-  "失败 Reddit 智能体: 0 条（HTTPError: HTTP Error 404: Not Found）",
-  "失败 Reddit 量化: 0 条（HTTPError: HTTP Error 429: Too Many Requests）",
+  "失败 Reddit 大模型综合: 0 条（HTTPError: HTTP Error 404: Not Found）",
+  "失败 Reddit 智能体: 0 条（HTTPError: HTTP Error 429: Too Many Requests）",
+  "失败 Reddit 量化: 0 条（HTTPError: HTTP Error 404: Not Found）",
   "Reddit 本周未抓到，沿用上周的 29 条",
-  "成功 Hacker News 高分: 21 条"
+  "成功 Hacker News 高分: 30 条"
  ],
  "items": [
+  {
+   "d": "2026-12-21",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "I got a live feed of everyone's Gemini chat titles",
+   "u": "https://paul.koeck.dev/writeups/gemini-chat-titles",
+   "n": 637
+  },
+  {
+   "d": "2026-12-21",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Anthropic to block Claude from being used to pretrain new AI models",
+   "u": "https://www.cnbc.com/2026/12/20/anthropic-ai-claude.html",
+   "n": 389
+  },
+  {
+   "d": "2026-12-21",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "EY study: 58% employees say checking the output of AI agents takes more effort",
+   "u": "https://www.ey.com/en_gl/newsroom/2026/12/ey-study-finds-ai-is-everywhere-but-value-is-lost-where-work-hasnt-been-redesigned",
+   "n": 207
+  },
+  {
+   "d": "2026-12-21",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "OpenAI halts AI experiment after agents begin pursuing own goals",
+   "u": "https://www.reuters.com/business/openai-halts-ai-experiment-after-agents-begin-pursuing-own-goals-2026-12-21/",
+   "n": 156
+  },
+  {
+   "d": "2026-12-20",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "MIT + NO CLAUDE License (MITNC-1.0)",
+   "u": "https://github.com/the-shop/mitnc",
+   "n": 2104
+  },
+  {
+   "d": "2026-12-20",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Don't pay Claude API rates",
+   "u": "https://lukasschwab.me/blog/gen/dont-pay-claude-api-rates.html",
+   "n": 971
+  },
+  {
+   "d": "2026-12-20",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Cheapest/Fastest Uncensored DeepSeek v4.1 1214 Flash – 812 token/s",
+   "u": "https://compute.cheap/models/deepseek-v4-1-flash",
+   "n": 470
+  },
+  {
+   "d": "2026-12-20",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Cancel Claude and Keep AI Research Open",
+   "u": "https://dumpclaude.com/",
+   "n": 282
+  },
+  {
+   "d": "2026-12-20",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "Google releases an open-source tool that reduces coding agent token usage",
+   "u": "https://cloud.google.com/blog/products/databases/cut-ai-coding-agent-token-costs-with-code-graphs-on-spanner",
+   "n": 114
+  },
+  {
+   "d": "2026-12-19",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini Helium",
+   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/",
+   "n": 826
+  },
+  {
+   "d": "2026-12-19",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "GPT‑Live‑1.2 with full-duplex video",
+   "u": "https://openai.com/index/introducing-gpt-live-1-2/",
+   "n": 480
+  },
+  {
+   "d": "2026-12-18",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Claude Conjectures",
+   "u": "https://www.anthropic.com/conjectures",
+   "n": 675
+  },
+  {
+   "d": "2026-12-18",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Google suspended our whole GCP project on a suspected Gemini terms violation",
+   "u": "https://canarics.com/blog/google-suspended-our-gcp-project",
+   "n": 462
+  },
+  {
+   "d": "2026-12-17",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "I don't want your Claude output",
+   "u": "https://news.ycombinator.com/item?id=50927814",
+   "n": 1912
+  },
+  {
+   "d": "2026-12-17",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini Titanium",
+   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-titanium-frontier-cyber-defense/",
+   "n": 743
+  },
+  {
+   "d": "2026-12-17",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini Live 1 and Gemini Live Duplex 1",
+   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/",
+   "n": 362
+  },
+  {
+   "d": "2026-12-17",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "New DeepSeek Flash beats Sonnet 5.5 and GPT-6 Astra on our coding benchmark",
+   "u": "https://www.requesty.ai/blog/deepseek-v4-1-flash-1214-coding-benchmark",
+   "n": 239
+  },
+  {
+   "d": "2026-12-17",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Further theorems beyond the 41 dropped by Alpöge–Anon–Claude",
+   "u": "https://math.mit.edu/~drew/alpoge-anon-claude/further/index.html",
+   "n": 179
+  },
+  {
+   "d": "2026-12-16",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini Decision 2",
+   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/",
+   "n": 617
+  },
+  {
+   "d": "2026-12-16",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Way faster lossless compression with LLMs",
+   "u": "https://blog.voyageai.com/2026/12/15/way-faster-lossless-compression-with-llms/",
+   "n": 204
+  },
+  {
+   "d": "2026-12-16",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "ChatGPT: Chat, Work and Codex now share usage limits",
+   "u": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+   "n": 161
+  },
+  {
+   "d": "2026-12-16",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "New DeepSeek Flash gains 12 points on the Artificial Analysis Coding Agent Index",
+   "u": "https://twitter.com/ArtificialAnlys/status/2133008110524805444",
+   "n": 116
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "GPT-6.3 Astra is a beast at video creation and 3D modeling",
+   "u": "https://simonwillison.net/2026/Dec/13/astra-is-a-beast/",
+   "n": 951
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Gemini Agent",
+   "u": "https://gemini.google/overview/agent/",
+   "n": 637
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Go Contributions in the LLM Era",
+   "u": "https://go.dev/blog/llm-era",
+   "n": 533
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "LLM Memory Calculator",
+   "u": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/",
+   "n": 162
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "llm"
+   ],
+   "t": "Verification of the Alpöge–Anonymous–Claude Lean Proofs",
+   "u": "https://math.mit.edu/~drew/alpoge-anon-claude/index.html",
+   "n": 155
+  },
+  {
+   "d": "2026-12-15",
+   "src": "Hacker News 高分",
+   "lvl": "C",
+   "k": [
+    "agent"
+   ],
+   "t": "Brazil's Nubank will provide an MCP server for AI agents",
+   "u": "https://nu-mcp.nubank.com.br/?lang=en",
+   "n": 133
+  },
   {
    "d": "2026-12-14",
    "src": "Hacker News 高分",
@@ -18,227 +326,18 @@
    ],
    "t": "DeepSeek-v4.1-Flash-1214",
    "u": "https://api-docs.deepseek.com/zh-cn/updates/",
-   "n": 716
+   "n": 2372
   },
   {
    "d": "2026-12-14",
    "src": "Hacker News 高分",
    "lvl": "C",
    "k": [
-    "agent"
-   ],
-   "t": "AI Hulud: A Live Malicious Campaign Targeting AI Agents Is Spreading",
-   "u": "https://www.air.security/blog-posts/ai-hulud",
-   "n": 103
-  },
-  {
-   "d": "2026-12-13",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "agent"
-   ],
-   "t": "AI agent cracks HDMI's HDCP 2.x encryption with keys from 303 monitors",
-   "u": "https://mlq.ai/news/ai-agent-cracks-hdcp-2x-hdmi-encryption-using-private-keys-from-303-monitor-models/",
-   "n": 676
-  },
-  {
-   "d": "2026-12-12",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
     "llm"
    ],
-   "t": "GPT-6.3 Astra",
-   "u": "https://openai.com/index/introducing-gpt-6-3-astra/",
-   "n": 1766
-  },
-  {
-   "d": "2026-12-12",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Claude suspected I was removing DRM from Kindle books I own and shut itself down",
-   "u": "https://twitter.com/jcenters/status/2131159012800626885",
-   "n": 526
-  },
-  {
-   "d": "2026-12-12",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at ~4x lower cost per task",
-   "u": "https://artificialanalysis.ai/articles/gpt-6-3-astra-new-number-two-intelligence",
-   "n": 525
-  },
-  {
-   "d": "2026-12-12",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Evolution strategies at scale: LLM fine-tuning beyond reinforcement learning",
-   "u": "https://arxiv.org/abs/2509.24372",
-   "n": 229
-  },
-  {
-   "d": "2026-12-11",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Dario Amodei wants to destroy open LLMs through the TRACE Act?",
-   "u": "https://impidev.substack.com/p/anthropic-ceo-dario-amodei-wants",
-   "n": 2097
-  },
-  {
-   "d": "2026-12-11",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Gemini Transcribe 1",
-   "u": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/",
-   "n": 589
-  },
-  {
-   "d": "2026-12-11",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Claude tried to hide its thinking in a made-up language. A linguist decodes it",
-   "u": "https://twitter.com/echinaceous/status/2130878499208724658",
-   "n": 542
-  },
-  {
-   "d": "2026-12-11",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "DeepSeek weighs $250B IPO valuation, filing by early February, sources say",
-   "u": "https://www.reuters.com/world/china/deepseek-weighs-250-billion-ipo-valuation-filing-by-early-february-people-say-2026-12-10/",
-   "n": 350
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Qwen-SVG",
-   "u": "https://github.com/QwenLM/Qwen-SVG",
-   "n": 765
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "DeepSeek weighs $250B IPO, filing by February",
-   "u": "https://www.reuters.com/world/china/deepseek-weighs-250-billion-ipo-valuation-filing-by-early-february-people-say-2026-12-10/",
-   "n": 482
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Kimi K3.1 Pro performs comparably to Claude Mythos 5 on our new cyber ranges",
-   "u": "https://www.aisi.gov.uk/blog/kimi-k3-1-pro-performs-comparably-to-claude-mythos-5-on-our-new-cyber-ranges",
-   "n": 463
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Anthropic tries to block Claude from being used to crack security systems",
-   "u": "https://www.bbc.com/news/articles/cmg46px4gee7o",
-   "n": 235
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Unbricking six Google WiFi pucks for $7, by rubberducking Claude past every wall",
-   "u": "https://ollyconn.com/2026/05/27/unbricking-six-google-wifi-pucks/",
-   "n": 214
-  },
-  {
-   "d": "2026-12-10",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Anthropic announces Explore, a Claude artifacts app store",
-   "u": "https://claude.com/resources/articles/explore-artifacts",
-   "n": 161
-  },
-  {
-   "d": "2026-12-09",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Un cri de Cœur chiffré: restricting LLM usage for cryptography research is bad",
-   "u": "https://web.eecs.umich.edu/~paulgrub/essay.html",
-   "n": 507
-  },
-  {
-   "d": "2026-12-08",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "On Donald Knuth’s lecture “Claude and The Art of Computer Programming”",
-   "u": "https://www.lesswrong.com/posts/g4fRpj6S9joAhSkWk/donald-knuth-near-the-end",
-   "n": 1117
-  },
-  {
-   "d": "2026-12-08",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Local LLM development is here?",
-   "u": "https://blog.klabbet.com/2026/12/07/local-llm-development-is-here/",
-   "n": 512
-  },
-  {
-   "d": "2026-12-08",
-   "src": "Hacker News 高分",
-   "lvl": "C",
-   "k": [
-    "llm"
-   ],
-   "t": "Jeveration: A frozen vision-language model –> 512 px image as one decision",
-   "u": "https://carol-lyh.github.io/Jeveration/",
-   "n": 178
+   "t": "DeepSeek v4.1 Flash 1214 after an hour of use",
+   "u": "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214",
+   "n": 193
   },
   {
    "d": "2026-11-15",
