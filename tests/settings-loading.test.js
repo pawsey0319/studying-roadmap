@@ -11,7 +11,7 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 let sequence = 0;
 
 // Execute the entire production ESM (including action registration), mocking only imports/DOM/timers.
-async function setup(t, provider = 'hosted', signedIn = true) {
+async function setup(t, provider = 'hosted', signedIn = true, overrides = {}) {
   const nodes = new Map(), actions = new Map(), events = new Map(), timers = new Map();
   let config = { provider, model: 'chosen-model', price: [0, 0] }, uid = 'A', calls = 0, refreshes = 0;
   const request = deferred(), chats = [];
@@ -36,6 +36,7 @@ async function setup(t, provider = 'hosted', signedIn = true) {
     './appearance.js': { appearanceHtml: () => '<div>本地外观</div>' }, './suggest.js': { pendingSuggestions: () => [] },
     '../i18n.js': { isEn: () => false }, '../ai/harness.js': { AGENT_SPEC: { name: 'test', version: '1' }, feedbackSummary: () => ({ total: 0 }) }
   };
+  Object.assign(deps['./agentui.js'], overrides);
   const key = '__settingsLoading' + ++sequence;
   const context = {
     deps, document: { documentElement: { style: { setProperty() {} } }, addEventListener() {} },
@@ -76,6 +77,23 @@ async function setup(t, provider = 'hosted', signedIn = true) {
 async function open(ui) {
   const html = await ui.mod.renderSettings(); ui.mount(html); ui.mod.afterSettings(); await flush(); return html;
 }
+
+test('settings storage deadline offers a safe retry without saving defaults', async t => {
+  let blocked = true;
+  const ui = await setup(t, 'hosted', true, {
+    aiCfg: () => blocked ? new Promise(() => {}) : Promise.resolve({ provider: 'hosted', price: [0, 0] }),
+    usage: async () => ({ calls: 1 })
+  });
+  const pending = ui.mod.renderSettings();
+  const timer = [...ui.timers.values()].find(t => t.ms === 1500);
+  assert.ok(timer); timer.fn();
+  const html = await pending;
+  assert.match(html, /data-settings-retry/); assert.doesNotMatch(html, /ai-save/);
+  blocked = false;
+  const next = await open(ui);
+  assert.match(next, /用量记录不完整/); assert.match(next, /id="aiProv"/);
+  ui.timeout(); await flush();
+});
 
 test('render itself does not dispatch platform info and invalidated after hook cannot dispatch late', async t => {
   const ui = await setup(t);
