@@ -53,7 +53,7 @@ jobs:
       - name: 只发布网站需要的文件
         run: |
           mkdir -p _site
-          cp -r index.html manifest.webmanifest sw.js icons src content data vendor _site/
+          cp -r index.html admin.html manifest.webmanifest sw.js icons src content data vendor _site/
           [ -f config.json ] && cp config.json _site/ || true
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5

@@ -13,7 +13,7 @@ import { addBoardButtons } from './ui/translate.js';
 import { setupLive, loadOne } from './live.js';
 import { act, bindActs, setRender, refresh, toast, pickBar } from './ui/kit.js';
 import { renderHome, homeAccountHtml } from './ui/home.js';
-import { renderLearningSessions, afterLearningSessions, mountReview, clearReview } from './ui/learning-sessions.js';
+import { renderLearningSessions, afterLearningSessions } from './ui/learning-sessions.js';
 import { renderTrack, afterTrack } from './ui/track.js';
 import { renderRoute, renderBiz, renderSuggestions, renderLater, renderLibrary } from './ui/pages.js';
 import { renderNotes, openQuick } from './ui/notes.js';
@@ -94,10 +94,10 @@ function hideManagement() {
   ++entrySeq;
   clearTimeout(entryTimer);
   document.querySelector('#view a[data-review-entry]')?.remove();
-  clearReview();
 }
 async function render(opts = {}) {
   const seq = ++renderSeq, hash = location.hash;
+  if (/^#\/?admin\/feedback\/?(?:\?|$)/.test(hash)) { location.replace('admin.html#feedback'); return; }
   const current = () => seq === renderSeq && location.hash === hash;
   checkEntry = null;
   hideManagement();
@@ -135,9 +135,9 @@ async function render(opts = {}) {
         afterSettings();
         const target = $('#view .ph');
         const account = cloud.accountBinding();
-        if (!target || !account) return;
+        if (!target || !account || isNative()) return;
         const link = document.createElement('a');
-        link.href = '#/admin/feedback'; link.className = 'btn'; link.textContent = '反馈管理';
+        link.href = 'admin.html'; link.className = 'btn'; link.textContent = '管理控制台';
         link.dataset.reviewEntry = '';
         const update = async () => {
           if (!current() || document.hidden || !navigator.onLine) return;
@@ -155,10 +155,6 @@ async function render(opts = {}) {
         checkEntry = update;
         void update();
       };
-    }
-    else if (page === 'admin' && seg.length === 2 && seg[1] === 'feedback') {
-      html = '<div id="review-route" class="ls-page" data-notr translate="no"><p role="status">正在核对访问权限…</p><a href="#/settings">返回设置</a></div>';
-      after = () => { void mountReview($('#review-route'), current); };
     }
     else if (page === 'me' || page === 'more') html = renderMe();
     else if (page === 'channels') html = renderChannels();
@@ -332,18 +328,14 @@ async function boot() {
   });
   gist.onStatus(setSyncStatus); cloud.onStatus(setSyncStatus);
   window.addEventListener('hashchange', () => render());
-  const protectedPage = () => ['settings','admin'].includes(parse().seg[0]);
+  const protectedPage = () => parse().seg[0] === 'settings';
   const suspend = () => {
     if (!protectedPage()) return;
-    if (parse().seg[0] === 'admin') ++renderSeq;
     hideManagement();
-    const root = $('#review-route');
-    if (root) root.innerHTML = '<p role="status">管理内容已隐藏，联网后将重新验证。</p><a href="#/settings">返回设置</a>';
   };
   const resume = () => {
     if (document.hidden || !navigator.onLine) return;
     if (parse().seg[0] === 'settings') void checkEntry?.();
-    if (parse().seg[0] === 'admin') void render({ keepScroll: true });
   };
   window.addEventListener('offline', suspend);
   window.addEventListener('online', resume);

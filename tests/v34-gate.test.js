@@ -76,10 +76,12 @@ test('G8 门禁先于私有页面渲染器（不白跑 renderSettings / renderMe
   assert.ok(gateAt < main.indexOf('renderMe()'), '门禁必须早于 renderMe');
 });
 
-test('G9 早退分支存在，且全仓只有一处 location.replace（tree 重定向）', () => {
+test('G9 登录门禁不重定向，只允许已知旧页面跳转', () => {
   assert.match(main, /if \(gate === 'login'\) \{ renderGate\(\); return; \}/);
   // 不改写 hash、不重定向：登录后原路由天然还在，不需要任何“回到首页”的代码。
-  assert.equal((main.match(/location\.replace\(/g) || []).length, 1, 'location.replace 只应有 #/tree 那一次');
+  assert.equal((main.match(/location\.replace\(/g) || []).length, 2);
+  assert.match(main, /if \(\/\^#.*\.test\(hash\)\) \{ location\.replace\('admin\.html#feedback'\); return; \}/);
+  assert.match(main, /page === 'tree'\) \{ location\.replace\('#\/t\//);
   assert.doesNotMatch(main, /location\.assign\(/);
   assert.doesNotMatch(main, /location\.href\s*=/);
 });
