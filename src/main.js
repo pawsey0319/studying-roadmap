@@ -5,7 +5,7 @@ import * as M from './model.js';
 import * as store from './store/index.js';
 import * as gist from './store/gist.js';
 import * as cloud from './store/cloud.js';
-import { setupFeedback } from './ai/feedback-client.js';
+import { setupFeedback, canReviewFeedback } from './ai/feedback-client.js';
 import { initNative, isNative, scheduleReminder } from './native.js';
 import { checkUpdate } from './update.js';
 import { initI18n, isEn, setLang } from './i18n.js';
@@ -13,7 +13,7 @@ import { addBoardButtons } from './ui/translate.js';
 import { setupLive, loadOne } from './live.js';
 import { act, bindActs, setRender, refresh, toast, pickBar } from './ui/kit.js';
 import { renderHome, homeAccountHtml } from './ui/home.js';
-import { renderLearningSessions, afterLearningSessions } from './ui/learning-sessions.js';
+import { renderLearningSessions, afterLearningSessions, mountReview, clearReview } from './ui/learning-sessions.js';
 import { renderTrack, afterTrack } from './ui/track.js';
 import { renderRoute, renderBiz, renderSuggestions, renderLater, renderLibrary } from './ui/pages.js';
 import { renderNotes, openQuick } from './ui/notes.js';
@@ -89,7 +89,18 @@ export function gateDecision({ page, available, signedIn }) {
   return page === 'legal' ? 'pass' : 'login';
 }
 
+let renderSeq = 0, entryTimer, checkEntry, entrySeq = 0;
+function hideManagement() {
+  ++entrySeq;
+  clearTimeout(entryTimer);
+  document.querySelector('#view a[data-review-entry]')?.remove();
+  clearReview();
+}
 async function render(opts = {}) {
+  const seq = ++renderSeq, hash = location.hash;
+  const current = () => seq === renderSeq && location.hash === hash;
+  checkEntry = null;
+  hideManagement();
   const { seg, q } = parse(), y = scrollY;
   const page = seg[0] || 'home';
   // 门禁先于任何页面渲染器执行：未登录时不跑 renderSettings/renderMe 等私有页面，避免无谓读数据。
@@ -112,7 +123,43 @@ async function render(opts = {}) {
     else if (page === 'method') { await beforeMethod(); html = renderMethod(q); if (q.g) after = () => { const el = document.getElementById('dg-' + q.g); if (el) el.scrollIntoView({ block: 'center' }); }; }
     else if (page === 'suggestions') { html = renderSuggestions(q); if (q.id) after = () => { const el = document.getElementById('sug-' + q.id); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 30); }; }
     else if (page === 'import') { html = renderImport(); after = afterImport; }
-    else if (page === 'settings') { html = await renderSettings(); after = afterSettings; }
+    else if (page === 'settings') {
+      if (!opts.keepScroll) {
+        $('#obDlg[open]')?.close();
+        if (document.body.classList.contains('dw-open')) closeAgent();
+        $('#view').innerHTML = '<div class="ph"><h1>设置</h1></div><p role="status">正在读取本机设置…</p><a href="#/">返回工作台</a>';
+        scrollTo(0,0);
+      }
+      html = await renderSettings();
+      after = () => {
+        afterSettings();
+        const target = $('#view .ph');
+        const account = cloud.accountBinding();
+        if (!target || !account) return;
+        const link = document.createElement('a');
+        link.href = '#/admin/feedback'; link.className = 'btn'; link.textContent = '反馈管理';
+        link.dataset.reviewEntry = '';
+        const update = async () => {
+          if (!current() || document.hidden || !navigator.onLine) return;
+          clearTimeout(entryTimer);
+          const attempt = ++entrySeq;
+          const ok = await canReviewFeedback().catch(() => false);
+          if (attempt !== entrySeq) return;
+          if (!current() || !target.isConnected || document.hidden || !navigator.onLine || !cloud.signedIn() ||
+              account.generation !== cloud.accountBinding()?.generation || account.uid !== cloud.uid() || !ok) {
+            link.remove(); return;
+          }
+          if (!link.isConnected) target.append(link);
+          entryTimer = setTimeout(update, 30000);
+        };
+        checkEntry = update;
+        void update();
+      };
+    }
+    else if (page === 'admin' && seg.length === 2 && seg[1] === 'feedback') {
+      html = '<div id="review-route" class="ls-page" data-notr translate="no"><p role="status">正在核对访问权限…</p><a href="#/settings">返回设置</a></div>';
+      after = () => { void mountReview($('#review-route'), current); };
+    }
     else if (page === 'me' || page === 'more') html = renderMe();
     else if (page === 'channels') html = renderChannels();
     else if (page === 'legal' && seg.length === 2 && ['privacy', 'terms'].includes(seg[1])) html = await renderLegal(seg[1]);
@@ -121,6 +168,8 @@ async function render(opts = {}) {
     console.error(e);
     html = `<p class="note">这个页面出错了：${esc(e.message)}。可以先回到<a href="#/">工作台</a>，或在设置里导出备份后刷新页面。</p>`;
   }
+  if (!current()) return;
+  if (gateDecision({ page, available: cloud.available(), signedIn: cloud.signedIn() }) === 'login') { renderGate(); return; }
   if (gate === 'offline') {
     // 属性必须一起写上，base.css 的 `body[data-gate=offline] .wrap>.note[data-gate-note]` 才生效。
     document.body.dataset.gate = 'offline';
@@ -283,6 +332,35 @@ async function boot() {
   });
   gist.onStatus(setSyncStatus); cloud.onStatus(setSyncStatus);
   window.addEventListener('hashchange', () => render());
+  const protectedPage = () => ['settings','admin'].includes(parse().seg[0]);
+  const suspend = () => {
+    if (!protectedPage()) return;
+    if (parse().seg[0] === 'admin') ++renderSeq;
+    hideManagement();
+    const root = $('#review-route');
+    if (root) root.innerHTML = '<p role="status">管理内容已隐藏，联网后将重新验证。</p><a href="#/settings">返回设置</a>';
+  };
+  const resume = () => {
+    if (document.hidden || !navigator.onLine) return;
+    if (parse().seg[0] === 'settings') void checkEntry?.();
+    if (parse().seg[0] === 'admin') void render({ keepScroll: true });
+  };
+  window.addEventListener('offline', suspend);
+  window.addEventListener('online', resume);
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume());
+  window.addEventListener('storage', event => {
+    if (event.key !== null && event.key !== 'learning-hub.cloud') return;
+    let before, next;
+    try { before = JSON.parse(event.oldValue); next = JSON.parse(event.newValue); } catch {}
+    if (before?.uid && before.uid === next?.uid && before.kind === next.kind && next.access === before.access) return;
+    if (protectedPage() || parse().seg[0] === 'sessions') {
+      ++renderSeq;
+      hideManagement();
+      location.reload();
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
   stage('显示当前页面');
   await render();
@@ -307,7 +385,13 @@ async function boot() {
   setTimeout(() => checkUpstream().then(() => { if (Object.keys(store.ui().upstream || {}).length) refresh(); }).catch(() => {}), 4000);
   // 第一次使用：开局规划（可以跳过）
   // 第一次使用：开局规划（可以跳过）；登录页上不弹，登录页只有一个任务
-  if (document.body.dataset.gate !== 'login' && !store.get('meta', 'onboarded') && !store.ui().obSeen && !location.hash.includes('settings') && new URLSearchParams(location.search).get('nostart') !== '1') setTimeout(() => openOnboard(), 400);
+  const initialRoute = location.hash;
+  const canAutoOpen = () => location.hash === initialRoute && (parse().seg[0] || 'home') === 'home' &&
+    document.body.dataset.gate !== 'login' && !store.get('meta', 'onboarded') && !store.ui().obSeen &&
+    !document.querySelector('dialog[open]') && !document.body.classList.contains('dw-open');
+  if (canAutoOpen() && new URLSearchParams(location.search).get('nostart') !== '1') {
+    setTimeout(() => { if (canAutoOpen()) void openOnboard(canAutoOpen); }, 400);
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative()) {
     // 旧版缓存规则会让发布后的第一次打开仍是旧代码：新的缓存程序接管时自动刷新一次
     const had = !!navigator.serviceWorker.controller;

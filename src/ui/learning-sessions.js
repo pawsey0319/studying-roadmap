@@ -4,7 +4,7 @@ import { hash } from '../core/ids.js';
 import { withSessionLock } from '../core/session-lock.js';
 import { createReleaseCandidate } from '../core/agent-release.js';
 import * as store from '../store/index.js';
-import { uid, signedIn, onStatus } from '../store/cloud.js';
+import { signedIn, onStatus, accountBinding } from '../store/cloud.js';
 import { act, refresh, toast } from './kit.js';
 import { deleteSession, createQualityPreview, authorizeQualityFeedback } from '../core/learning-session.js';
 
@@ -22,7 +22,8 @@ export function createAccountBoundary(getAccount, changed) {
     return { current, assert, async wait(fn) { assert(); const result = await fn(); assert(); return result; } };
   } };
 }
-const boundary = createAccountBoundary(() => signedIn() ? uid() : '', () => {
+const boundary = createAccountBoundary(() => signedIn() ? JSON.stringify(accountBinding()) : '', () => {
+  clearReview();
   state.admin = null; state.candidates = []; state.inbox = []; state.submitted = [];
   state.preview = null; state.notice = ''; state.busy = false; state.feedback = ''; state.selected = '';
   // Remove already-rendered private content synchronously; do not recursively render.
@@ -89,11 +90,12 @@ export async function renderLearningSessions() {
   const sharing = !!(selected && state.feedback === state.selected);
   // 手机端折叠、桌面展开：详情元素的 open 由渲染时的视口决定，并在 afterLearningSessions 里随断点同步。
   const wide = typeof matchMedia === 'function' && matchMedia(WIDE_QUERY).matches;
-  // 管理员区始终渲染但默认折叠：未登录/未配置时按钮 disabled，仍保留入口说明（旧行为也是无条件显示该区）。
+  // 已配置的网站只在独立、经服务端授权的路由展示后台。离线版只保留禁用说明。
   const adminHint = configured && state.admin ? '已通过服务端权限校验，点击展开' : '默认折叠；需服务端验证身份';
   // 次要分区（质量反馈预览、已提交）在手机上折叠，桌面展开；学习记录与“我的反馈”始终展开。
   const fold = (cls, id, title, hint, body) => `<details class="ls-zone ${cls}"${wide ? ' open' : ''} aria-labelledby="${id}"><summary><h2 id="${id}">${title}</h2><span>${esc(hint)}</span></summary>${body}</details>`;
-  return `<section id="learning-sessions" class="ls-page"><header class="ls-head"><h1>学习会话与反馈</h1><p>本地任务回顾；不会把历史私人反馈自动交给管理者。</p></header>${state.notice ? `<p class="ls-notice" role="status">${esc(state.notice)}</p>` : ''}<section class="ls-zone ls-records" aria-labelledby="ls-records-title"><h2 id="ls-records-title">学习记录</h2><div class="ls-grid">${sessionCards(sessions, state.selected)}</div>${selected && selected.status !== 'deleted' ? `<div class="ls-detail">${sessionDetails(selected, state.selected)}</div>` : ''}</section>${sharing ? `<section class="ls-zone ls-feedback" aria-labelledby="ls-feedback-title"><h2 id="ls-feedback-title">我的反馈</h2>${feedbackForm(selected, state.selected, configured)}</section>` : ''}${fold('ls-quality', 'ls-quality-title', '质量反馈预览', sharing ? '展开查看当前预览' : '选择记录后可开始', `<p>仅在选择会话并明确授权后生成；不会自动提交。</p>${sharing ? '' : '<p class="fnt">选择一条学习记录并点击“自愿分享质量反馈”后开始。</p>'}`)}${fold('ls-submitted', 'ls-submitted-title', '我已提交的质量反馈', '仅请求当前账号', submittedPanel(configured))}<details class="ls-zone ls-admin" aria-labelledby="ls-admin-title"><summary><h2 id="ls-admin-title">管理员审核</h2><span>${esc(adminHint)}</span></summary>${adminPanel(configured)}</details></section>`;
+  const offlineNote = configured ? '' : `<details class="ls-zone ls-admin" aria-labelledby="ls-admin-title"><summary><h2 id="ls-admin-title">管理员审核</h2><span>${esc(adminHint)}</span></summary>${adminPanel(false)}</details>`;
+  return `<section id="learning-sessions" class="ls-page"><header class="ls-head"><h1>学习会话与反馈</h1><p>本地任务回顾；不会把历史私人反馈自动交给管理者。</p></header>${state.notice ? `<p class="ls-notice" role="status">${esc(state.notice)}</p>` : ''}<section class="ls-zone ls-records" aria-labelledby="ls-records-title"><h2 id="ls-records-title">学习记录</h2><div class="ls-grid">${sessionCards(sessions, state.selected)}</div>${selected && selected.status !== 'deleted' ? `<div class="ls-detail">${sessionDetails(selected, state.selected)}</div>` : ''}</section>${sharing ? `<section class="ls-zone ls-feedback" aria-labelledby="ls-feedback-title"><h2 id="ls-feedback-title">我的反馈</h2>${feedbackForm(selected, state.selected, configured)}</section>` : ''}${fold('ls-quality', 'ls-quality-title', '质量反馈预览', sharing ? '展开查看当前预览' : '选择记录后可开始', `<p>仅在选择会话并明确授权后生成；不会自动提交。</p>${sharing ? '' : '<p class="fnt">选择一条学习记录并点击“自愿分享质量反馈”后开始。</p>'}`)}${fold('ls-submitted', 'ls-submitted-title', '我已提交的质量反馈', '仅请求当前账号', submittedPanel(configured))}${offlineNote}</section>`;
 }
 export async function afterLearningSessions() {
   syncZoneFolds();
@@ -186,16 +188,62 @@ act('ls-submit', guard(async (_, scope) => {
   finally { if (scope.current()) { state.busy = false; refresh(); } }
 }));
 
-async function reloadAdmin(scope) {
-  const client = await scope.wait(() => loadClient()); scope.assert();
+let reviewEpoch = 0, reviewTimer;
+export function clearReview() {
+  reviewEpoch++;
+  clearTimeout(reviewTimer);
   state.admin = null; state.candidates = []; state.inbox = [];
-  const response = await scope.wait(() => client.listReleaseCandidates()); scope.assert();
-  const inbox = await scope.wait(() => client.listAdminFeedback()); scope.assert();
-  state.inbox = list(inbox?.feedback || inbox);
-  // 只有受保护的管理员 RPC 成功后显示管理操作；不提交本地角色声明。
-  state.admin = { id: '服务端权限校验已通过' }; state.candidates = list(response?.candidates || response);
+  globalThis.document?.getElementById('review-route')?.replaceChildren();
 }
-act('ls-admin', guard(async (_, scope) => { await reloadAdmin(scope); scope.assert(); refresh(); }));
+const back = '<a class="btn gh" href="#/settings">返回设置</a>';
+export async function mountReview(root, current) {
+  const scope = boundary.capture();
+  const ticket = ++reviewEpoch;
+  clearTimeout(reviewTimer);
+  const valid = () => current() && scope.current() && ticket === reviewEpoch && root.isConnected;
+  const unavailable = () => {
+    if (!valid()) return;
+    clearReview();
+    root.innerHTML = `<p role="status">当前账号无权访问或暂时无法验证。请返回设置后重试。</p>${back}`;
+  };
+  try {
+    const client = await scope.wait(loadClient);
+    if (!valid() || document.hidden || !navigator.onLine || !await client.canReviewFeedback()) return unavailable();
+    if (!valid()) return;
+    const [feed, versions] = await Promise.all([client.listAdminFeedback(), client.listReleaseCandidates()]);
+    if (!valid()) return;
+    if (!Array.isArray(feed?.feedback) || !Array.isArray(versions?.candidates) || !await client.canReviewFeedback()) return unavailable();
+    if (!valid()) return;
+    state.admin = { id: '网站管理员' }; state.inbox = feed.feedback; state.candidates = versions.candidates;
+    root.innerHTML = `<header class="ph"><h1>反馈管理</h1>${back}</header><div class="ls-zone ls-form">${adminPanel(true)}</div>`;
+    const recheck = async () => {
+      if (!valid()) return;
+      try { if (!navigator.onLine || !await client.canReviewFeedback()) return unavailable(); }
+      catch { return unavailable(); }
+      if (valid()) reviewTimer = setTimeout(recheck, 30000);
+    };
+    reviewTimer = setTimeout(recheck, 30000);
+  } catch { unavailable(); }
+}
+// Refreshes always go through mountReview. Never repopulate the inbox after
+// navigation, logout, offline suspension or a superseding permission check.
+const reviewAction = fn => async el => {
+  const scope = boundary.capture(), ticket = reviewEpoch;
+  const current = () => scope.current() && ticket === reviewEpoch && state.admin &&
+    location.hash === '#/admin/feedback' && el.isConnected && !document.hidden && navigator.onLine;
+  if (!current() || state.busy) return;
+  state.busy = true;
+  try {
+    const client = await scope.wait(loadClient);
+    if (current()) await fn(el, client);
+  } catch {
+    if (current()) toast('操作未确认，请核对最新记录后再决定是否重试。');
+  } finally {
+    if (scope.current()) state.busy = false;
+    if (current()) refresh();
+  }
+};
+act('ls-admin', reviewAction(() => {}));
 act('ls-submitted', guard(async (_, scope) => {
   const client = await scope.wait(() => loadClient()); scope.assert();
   const response = await scope.wait(() => client.listQualityFeedback()); scope.assert(); state.submitted = list(response?.feedback || response); refresh();
@@ -206,19 +254,13 @@ act('ls-submitted-delete', guard(async (el, scope) => {
   await scope.wait(() => client.deleteQualityFeedback(el.dataset.id)); scope.assert(); state.submitted = state.submitted.filter(f => f.id !== el.dataset.id);
   state.notice = '服务已响应删除申请；供应商保留期限及已发布版本影响不保证同时消除。'; refresh();
 }));
-act('ls-candidate-submit', guard(async (_, scope) => {
-  if (!state.admin) throw new Error('ADMIN_REQUIRED');
+act('ls-candidate-submit', reviewAction(async (_, client) => {
   const value = id => document.getElementById(id)?.value.trim() || '';
   const candidate = createReleaseCandidate({ id: value('ls-candidate-id'), spec: value('ls-candidate-spec'), modelRevision: value('ls-candidate-model'), summary: value('ls-candidate-summary'), at: Date.now() });
-  const client = await scope.wait(() => loadClient()); scope.assert();
-  await scope.wait(() => client.submitReleaseCandidate(candidate)); await reloadAdmin(scope); scope.assert();
-  state.notice = '服务已接收待审候选，不代表评测通过、批准或部署。'; refresh();
+  await client.submitReleaseCandidate(candidate);
 }));
-act('ls-feedback-review', guard(async (el, scope) => {
-  const client = await scope.wait(() => loadClient()); scope.assert();
-  await scope.wait(() => client.reviewQualityFeedback(el.dataset.id, 'reviewed')); await reloadAdmin(scope); scope.assert(); refresh();
-}));
-async function releaseAction(el, action, scope) {
+act('ls-feedback-review', reviewAction((el, client) => client.reviewQualityFeedback(el.dataset.id, 'reviewed')));
+async function releaseAction(el, action, client) {
   if (!state.admin) throw new Error('ADMIN_REQUIRED');
   if (!globalThis.confirm(`向服务申请「${action}」？服务将重新校验权限、评测和版本状态；回滚不撤销数据变更。`)) return;
   const options = {};
@@ -227,8 +269,6 @@ async function releaseAction(el, action, scope) {
     options.previousReleaseId = inputs.find(x => x.dataset.lsPrevious === el.dataset.id)?.value || '';
     options.rollout = Number(selects.find(x => x.dataset.lsRollout === el.dataset.id)?.value || 5);
   }
-  state.busy = true;
-  try { const client = await scope.wait(() => loadClient()); scope.assert(); await scope.wait(() => client.advanceRelease(el.dataset.id, action, { ...options, at: Date.now() })); await reloadAdmin(scope); scope.assert(); state.notice = '请求已由服务响应，请核对最新版本状态。'; }
-  finally { if (scope.current()) { state.busy = false; refresh(); } }
+  await client.advanceRelease(el.dataset.id, action, { ...options, at: Date.now() });
 }
-for (const [name, action] of [['ls-admin-action', 'review'], ['ls-approve', 'approve'], ['ls-canary', 'canary'], ['ls-release', 'release'], ['ls-rollback', 'rollback']]) act(name, guard((el, scope) => releaseAction(el, action, scope)));
+for (const [name, action] of [['ls-admin-action', 'review'], ['ls-approve', 'approve'], ['ls-canary', 'canary'], ['ls-release', 'release'], ['ls-rollback', 'rollback']]) act(name, reviewAction((el, client) => releaseAction(el, action, client)));

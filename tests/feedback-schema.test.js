@@ -9,12 +9,13 @@ const client = readFileSync(new URL('../src/ai/feedback-client.js', import.meta.
 const functions = [...sql.matchAll(/create or replace function ([\w.]+)\(([^)]*)\)([\s\S]*?)end \$\$;/g)];
 const body = name => { const f = functions.find(f => f[1] === `public.${name}`); assert.ok(f, name); return f[3]; };
 const signatures = {
+  agent_feedback_access: '',
   agent_feedback_submit: 'p_payload jsonb', agent_feedback_list: '', agent_feedback_delete: 'p_id text',
   agent_feedback_admin_list: '', agent_feedback_review: 'p_id text, p_status text',
   agent_release_list: '', agent_release_candidate: 'p_candidate jsonb',
   agent_release_advance: 'p_id text, p_action text, p_options jsonb'
 };
-test('all eight client RPCs have exact SQL argument names and hardened definer boundary', () => {
+test('all nine client RPCs have exact SQL argument names and hardened definer boundary', () => {
   assert.deepEqual([...client.matchAll(/rpc\('(\w+)'/g)].map(m => m[1]).sort(), Object.keys(signatures).sort());
   for (const [name, args] of Object.entries(signatures)) {
     const f = functions.find(f => f[1] === `public.${name}`);
@@ -46,6 +47,19 @@ test('every sensitive read/write checks ownership or SQL-only administrator memb
   assert.match(sql, /select 1 from public\.agent_feedback_admins where user_id = u/);
   assert.doesNotMatch(sql, /(?:insert into|update|delete from) public\.agent_feedback_admins/i);
   assert.doesNotMatch(sql, /create or replace function public\.[^(]*(?:grant|admin_set|role)/i);
+});
+test('one website admin only: bind and recheck a unique, verified account; no legacy auto-selection', () => {
+  assert.match(sql, /create unique index if not exists agent_feedback_single_admin on public\.agent_feedback_admins \(\(true\)\)/);
+  assert.match(sql, /ADMIN_BINDING_REVIEW_REQUIRED/);
+  assert.match(sql, /count\(\*\) = 1 and count\(\*\) filter/);
+  assert.match(sql, /a\.id::text = expected_uid and a\.created_at = expected_created\s+and \(a\.email_verified is true or \(/);
+  assert.match(sql, /a\.email_verified is null and attested_project <> '' and a\.project = attested_project/);
+  assert.match(sql, /l\.created_at = new\.signup_event_at and l\.action = 5 and l\.meta->>'from' = 'SignUp'/);
+  assert.match(body('agent_feedback_access'), /require_admin\(\);\s+return true;\s+exception when raise_exception then return false;/);
+  assert.match(sql, /from auth\.users a where lower\(btrim\(a\.email\)\) = expected_email/);
+  assert.match(sql, /before insert or update on public\.agent_feedback_admins/);
+  assert.match(sql, /binding_is_current\(new\.user_id,new\.bound_email,new\.registered_at,new\.signup_project,new\.signup_event_at\) is not true/);
+  assert.match(sql, /binding_is_current\(user_id,bound_email,registered_at,signup_project,signup_event_at\) is true/);
 });
 test('feedback schema is exact and consent equals actual whitelisted material', () => {
   const p = authorizeQualityFeedback(createQualityPreview({ id:'q-1', sessionId:'s-1', at:1,

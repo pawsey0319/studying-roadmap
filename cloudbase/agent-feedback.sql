@@ -8,6 +8,64 @@ create table if not exists public.agent_feedback_admins (
   user_id varchar(64) primary key,
   granted_at timestamptz not null default clock_timestamp()
 );
+-- Empty is valid. Existing unbound grants must be reviewed by the owner, not inferred.
+alter table public.agent_feedback_admins
+  add column if not exists bound_email text,
+  add column if not exists registered_at timestamptz,
+  add column if not exists signup_project text,
+  add column if not exists signup_event_at timestamptz;
+do $$ begin
+  if (select count(*) from public.agent_feedback_admins) > 1 or exists (
+    select 1 from public.agent_feedback_admins where bound_email is null or registered_at is null
+  ) then raise exception 'ADMIN_BINDING_REVIEW_REQUIRED'; end if;
+end $$;
+alter table public.agent_feedback_admins
+  alter column bound_email set not null,
+  alter column registered_at set not null;
+create unique index if not exists agent_feedback_single_admin on public.agent_feedback_admins ((true));
+
+-- Server-only identity check, shared by enrollment and every privileged request.
+-- CloudBase IDs can be numeric; keep the exact text rather than casting to a JS number.
+create or replace function agent_feedback_private.binding_is_current(
+  expected_uid text, expected_email text, expected_created timestamptz,
+  attested_project text, attested_at timestamptz
+) returns boolean language sql stable set search_path = pg_catalog as $$
+  select expected_email = lower(btrim(expected_email)) and expected_email <> ''
+    and expected_uid <> '' and count(*) = 1 and count(*) filter (
+      where a.id::text = expected_uid and a.created_at = expected_created
+      and (a.email_verified is true or (
+        a.email_verified is null and attested_project <> '' and a.project = attested_project
+        and a.register_info->>'client_id' = attested_project
+        and attested_at between a.created_at and a.created_at + interval '2 seconds'
+        and a.updated_at = a.created_at and a.status is null
+        and nullif(a.phone_number,'') is null and nullif(a.username,'') is null
+        and a.password_updated_at is null and a.providers is null
+        and not exists (select 1 from auth.identity i where i.sub = a.id::text)
+      ))
+    ) = 1
+  from auth.users a where lower(btrim(a.email)) = expected_email
+$$;
+create or replace function agent_feedback_private.check_binding() returns trigger
+language plpgsql set search_path = pg_catalog as $$
+begin
+  if tg_op = 'UPDATE' then raise exception 'ADMIN_REVOKE_FIRST'; end if;
+  -- Optional owner attestation for a reviewed email-only CloudBase signup. The
+  -- source audit expires; validate it on INSERT, never trust a client flag.
+  if new.signup_project is not null or new.signup_event_at is not null then
+    if (select count(*) from auth.audit_log_entries l join auth.users a on a.id::text = l.user_id
+         where l.user_id = new.user_id and l.project = new.signup_project and l.client_id = l.project
+           and l.created_at = new.signup_event_at and l.action = 5 and l.meta->>'from' = 'SignUp'
+           and a.email_verified is null and a.last_login between a.created_at and a.created_at + interval '2 seconds') <> 1
+    then raise exception 'ADMIN_SIGNUP_NOT_CONFIRMED'; end if;
+  end if;
+  if agent_feedback_private.binding_is_current(new.user_id,new.bound_email,new.registered_at,new.signup_project,new.signup_event_at) is not true then
+    raise exception 'ADMIN_IDENTITY_NOT_VERIFIED';
+  end if;
+  return new;
+end $$;
+drop trigger if exists check_admin_binding on public.agent_feedback_admins;
+create trigger check_admin_binding before insert or update on public.agent_feedback_admins
+  for each row execute function agent_feedback_private.check_binding();
 create table if not exists public.agent_feedback (
   owner_id varchar(64) not null,
   id text not null,
@@ -56,11 +114,21 @@ create or replace function agent_feedback_private.require_admin() returns varcha
 language plpgsql set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_user();
 begin
-  if not exists (select 1 from public.agent_feedback_admins where user_id = u) then
+  if not exists (select 1 from public.agent_feedback_admins where user_id = u
+    and agent_feedback_private.binding_is_current(user_id,bound_email,registered_at,signup_project,signup_event_at) is true) then
     raise exception 'ADMIN_REQUIRED';
   end if;
   return u;
 end $$;
+create or replace function public.agent_feedback_access() returns boolean
+language plpgsql security definer set search_path = pg_catalog as $$
+begin
+  perform agent_feedback_private.require_admin();
+  return true;
+exception when raise_exception then return false;
+end $$;
+revoke all on function public.agent_feedback_access() from public, anon, authenticated;
+grant execute on function public.agent_feedback_access() to authenticated;
 -- Exact keys (including required keys); no unknown fields survive sanitization.
 create or replace function agent_feedback_private.exact_keys(v jsonb, keys text[]) returns boolean
 language sql immutable set search_path = pg_catalog as $$
@@ -138,7 +206,7 @@ create or replace function public.agent_feedback_list() returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_user(); result jsonb;
 begin
-  select coalesce(jsonb_agg(to_jsonb(f) - 'owner_id' order by f.created_at desc),'[]'::jsonb)
+  select coalesce(jsonb_agg(to_jsonb(f) - 'owner_id' - 'reviewed_by' order by f.created_at desc),'[]'::jsonb)
     into result from public.agent_feedback f where f.owner_id = u;
   return jsonb_build_object('feedback',result);
 end $$;
@@ -155,7 +223,7 @@ create or replace function public.agent_feedback_admin_list() returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_admin(); result jsonb;
 begin
-  select coalesce(jsonb_agg(to_jsonb(f) order by f.created_at desc),'[]'::jsonb) into result from public.agent_feedback f;
+  select coalesce(jsonb_agg(to_jsonb(f) - 'owner_id' - 'reviewed_by' order by f.created_at desc),'[]'::jsonb) into result from public.agent_feedback f;
   return jsonb_build_object('feedback',result);
 end $$;
 create or replace function public.agent_feedback_review(p_id text, p_status text) returns jsonb

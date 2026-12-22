@@ -7,8 +7,9 @@ export const qualityFeedbackAvailable = () => enabled;
 async function rpc(name, args = {}) {
   if (!enabled) throw Object.assign(new Error('质量反馈后台尚未配置或启用'), { code: 'FEEDBACK_DISABLED' });
   if (!signedIn()) throw Object.assign(new Error('请先登录'), { code: 'AUTH_REQUIRED' });
-  return rest('/rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
+  return rest('/rpc/' + name, { method: 'POST', body: JSON.stringify(args), redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
 }
+export const canReviewFeedback = async () => enabled && signedIn() && (await rpc('agent_feedback_access')) === true;
 export function submitQualityFeedback(payload) {
   // 仅已明确批准的预览可提交；服务器再次校验白名单与授权。
   const safe = authorizeQualityFeedback(payload, payload?.consent);

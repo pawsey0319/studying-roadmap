@@ -15,11 +15,15 @@ let S = null;   // { msgs, summary, round, step: 'talk'|'gen'|'done', plans:[], 
 
 async function addUsage(cfg, us) { const u = await usage(); u.cny += cost(cfg, us); u.tin += us.in; u.tout += us.out; u.calls++; await store.localSet('usage', u); }
 
-export async function openOnboard() {
+let opening = 0;
+export async function openOnboard(stillWanted = () => true) {
+  const attempt = ++opening;
   const saved = (await store.localGet('onboard')) || {};
+  if (attempt !== opening || !stillWanted()) return;
   // 每次打开都从一张白纸开始：保留已经理清的摘要，对话不堆在窗口里。
   S = { msgs: [], summary: saved.summary || null, round: 0, step: 'talk', plans: [], drafts: [], replan: false };
   await save();
+  if (attempt !== opening || !stillWanted()) return;
   const d = $('#obDlg'); render(); if (!d.open) d.showModal();
 }
 const save = () => store.localSet('onboard', S);

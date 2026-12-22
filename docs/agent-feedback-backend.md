@@ -39,14 +39,18 @@ advance 只允许 options 的 at/evaluation/rollout/previousReleaseId；非 null
 
 在 CloudBase SQL 控制台以可信数据库所有者审查并执行迁移。依赖已有 auth.uid()、anon/authenticated 角色；函数和表必须由可信控制台所有者持有，不能将 definer owner 交给客户端角色。private helper schema 撤销客户端 USAGE/EXECUTE；四张表启用默认拒绝 RLS，无客户端 policy，并撤销 PUBLIC/anon/authenticated 全部表和审计序列权限。仅八个 public RPC 单独开放 EXECUTE，不通过 JWT role 元数据、前端 admin 开关或可写配置鉴权。
 
-管理员只能由可信 SQL 控制台人工授予/撤销，**没有授予管理员的 RPC，也不会自动将首位调用者升级**：
+2026-12-22 更新（LH-METHOD-43）：此处仅指上述质量反馈和候选记录的管理操作，不是新版产品反馈服务的接入，也不授予云控制台或数据库权限。管理员只能由可信数据库所有者人工授予/撤销，**没有授予管理员的 RPC，也不会自动将首位调用者升级**。允许零或一位。若迁移报 `ADMIN_BINDING_REVIEW_REQUIRED`，先回滚并核对历史授权，不得自动删行或挑选其中一条。
+
+上线前应在目标环境确认该可信所有者可读 `auth.users`、能看全匹配记录，且平台提供可信的 `email_verified=true`。仅有登录时间、验证值缺失或同邮箱多条记录，都不能用于授予；不要手改认证表。以下为受信任维护工具的参数化语句示意，并非可直接粘贴的控制台脚本。三个参数分别是事先独立核对的完整文本 UID、去除首尾空格并转小写的邮箱、精确注册时间（含时区，保留数据库精度）。不得将实际值写入仓库或前端。
 
 ```sql
--- 先从可信账号记录核实 CloudBase 文本用户ID；不要填浏览器自行声称的身份。
-insert into public.agent_feedback_admins(user_id) values ('verified-cloudbase-user-id');
--- 撤销：
-delete from public.agent_feedback_admins where user_id = 'verified-cloudbase-user-id';
+-- 授予（仅在核实身份、获准变更后，单独执行）：
+insert into public.agent_feedback_admins(user_id, bound_email, registered_at) values ($1, $2, $3);
+-- 撤销（独立操作，仅匹配原绑定）：
+delete from public.agent_feedback_admins where user_id = $1 and bound_email = $2 and registered_at = $3;
 ```
+
+每次变更核对恰好一行受影响，再对照可信身份复核最终状态；异常应回滚。不可用 UPDATE 换人。每次管理调用重新检查当前绑定，验证缺失、邮箱重复或身份不符时拒绝访问；这不等于永久撤权，永久撤权须明确移除绑定。本人反馈不依赖管理员绑定。
 
 不要向 authenticated 授予这些表的直接写入或序列权限；不要为“解决权限错误”增加宽松 policy。保持 agentFeedbackEnabled 默认关闭；真实数据库验收后才由维护者单独决定启用。候选/审计没有生产凭据、webhook 或部署执行器。
 

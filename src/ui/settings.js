@@ -40,8 +40,20 @@ export async function renderSettings() {
   const page = settingsPage = { generation: ++settingsGeneration, account: hostedAccount(), hash: location.hash };
   hostedInfo = null;
   document.documentElement.style.setProperty('--c', '#1B2430');
-  const ec = await embedCfg(), rm = (await store.localGet('remind')) || { on: false, hour: 21, minute: 0 };
-  const c = await aiCfg(), u = await usage(), p = PROVIDERS[c.provider] || PROVIDERS.custom, hosted = c.provider === 'hosted';
+  let rows, timer;
+  try {
+    rows = await Promise.race([
+      Promise.all([embedCfg(), isNative() ? store.localGet('remind') : null, aiCfg(), usage()]),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 1500); })
+    ]);
+  } catch { rows = null; }
+  finally { clearTimeout(timer); }
+  if (!rows?.[0] || !rows[2] || page !== settingsPage || page.hash !== location.hash || page.account !== hostedAccount()) {
+    return '<div class="ph"><h1>设置</h1></div><p role="status">未能读取本机设置。原数据没有改动。</p><button class="btn" data-settings-retry data-act="settings-retry">重新读取</button> <a href="#/">返回工作台</a>';
+  }
+  const [ec, remind, c, u] = rows, rm = remind || { on: false, hour: 21, minute: 0 };
+  const p = PROVIDERS[c.provider] || PROVIDERS.custom, hosted = c.provider === 'hosted';
+  const hasUsage = [u?.cny, u?.calls, u?.tin, u?.tout].every(n => Number.isFinite(n) && n >= 0);
   // R7：试验阶段默认且仅默认可选平台模型。自带 Key 的服务商只在「用户已经存过非平台配置」时才出现在下拉里，
   // 保证已保存的 Key 仍可读取/使用，同时不诱导新用户去填自己的 Key。
   const advancedAi = !hosted || !!(c.key || c.base || c.sttKey || c.audioKey || c.audioBase || c.audioModel);
@@ -76,7 +88,7 @@ export async function renderSettings() {
         <span style="display:flex;gap:6px"><input id="aiPin" type="number" step="0.01" min="0" value="${(c.price || p.price)[0]}" aria-label="输入价格"><input id="aiPout" type="number" step="0.01" min="0" value="${(c.price || p.price)[1]}" aria-label="输出价格"></span></label>
       </div>
       <div${hosted ? ' hidden' : ''}><h3 style="margin-top:18px">花费</h3>
-      <p class="small">本月（${esc(u.m)}）已用约 ¥${u.cny.toFixed(2)}，${u.calls} 次调用，${(u.tin + u.tout).toLocaleString()} token。</p>
+      <p class="small">${hasUsage ? `本月（${esc(u.m)}）已用约 ¥${u.cny.toFixed(2)}，${u.calls} 次调用，${(u.tin + u.tout).toLocaleString()} token。` : '本机用量记录不完整，请以服务商账单为准。'}</p>
       <label class="field"><span>每月上限（元，0 表示不限）</span><input id="aiBudget" type="number" min="0" step="1" value="${c.budget ?? 30}"></label>
       <p class="hint">用到 80% 时提醒；超过后每次调用前都要你确认。</p></div>
       <h3 style="margin-top:18px">语音转文字（可选）</h3>
@@ -208,8 +220,10 @@ function syncCapsRow() {
     + (audio.ok ? '音频：可用。' : ` 音频：暂不可用——${mediaReason(audio)}。`);
 }
 
+act('settings-retry', () => refresh());
 export function afterSettings() {
   const page = settingsPage, container = $('#hostedInfo');
+  if (!page?.config) return;
   if (page && container && container.dataset.generation === String(page.generation)) void loadHosted(page, container);
   const preset = $('#mediaPreset');
   if (preset) preset.onchange = async e => {
