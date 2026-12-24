@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 rm -rf www && mkdir -p www
 R=..
-cp -r $R/index.html $R/manifest.webmanifest $R/icons $R/src $R/content $R/vendor www/
+cp -r $R/index.html $R/admin.html $R/manifest.webmanifest $R/icons $R/src $R/content $R/vendor www/
 mkdir -p www/data && cp $R/data/*.json www/data/ 2>/dev/null || true
 [ -f $R/config.json ] && cp $R/config.json www/ || true
 echo "已复制网页文件到 app/www"

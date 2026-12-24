@@ -13,6 +13,7 @@ test('独立入口不加载学习外壳，旧书签和发布清单指向新页�
   assert.match(read('index.html'), /location\.replace\('admin\.html#feedback'\)/);
   assert.match(read('src/main.js'), /link\.href = 'admin\.html'/);
   assert.match(read('.github/workflows/pages.yml'), /cp -r index\.html admin\.html /);
+  assert.match(read('app/build-web.sh'), /^cp -r .*\$R\/admin\.html .*\$R\/src .*www\/$/m);
 });
 
 test('总览展示真实计数，反馈与候选分别呈现，不复用学习导航', () => {
