@@ -379,6 +379,8 @@ async function localMediaConfig() {
   try { return (await store.localGet('ai')) || {}; } catch (_) { return {}; }
 }
 
+// 横屏手机可能比桌面断点宽，仍按手机处理；不影响普通桌面窗口。
+const compactDrawer = () => matchMedia('(max-width: 820px), (pointer: coarse) and (max-height: 500px)').matches;
 function applyImageCap() {
   const label = document.querySelector('label[for="agentImg"]');
   if (label) {
@@ -386,7 +388,8 @@ function applyImageCap() {
     else { label.setAttribute('aria-disabled', 'true'); label.classList.add('dis'); }
   }
   const status = $('#agentStatus');
-  if (status && !voice.busy) status.textContent = imageCap.ok ? '' : imageCap.reason;
+  // 手机上点附件时已有具体原因提示，不常驻占用一行；保留录音状态。
+  if (status && !voice.busy) status.textContent = imageCap.ok || compactDrawer() ? '' : imageCap.reason;
 }
 
 function refreshImageCap(force = false) {
@@ -605,7 +608,7 @@ const A = () => SESS.get(ACTIVE);
 const ckey = c => 'chat.' + c.kind + '.' + (c.kind === 'multi' ? hash(String(c.id)) : (c.id || ''));
 const dw = () => $('#dw');
 let CTX_OPEN = null;   // 上下文区是否展开：电脑上默认展开，手机上默认收起，用户点过之后记住
-document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.dctx')) CTX_OPEN = e.target.open; }, true);
+document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.agent-context')) CTX_OPEN = e.target.open; }, true);
 const isOpen = () => dw() && !dw().hidden;
 
 export async function openAgent(kind = 'free', id = '', { resumeOnly = false } = {}) {
@@ -722,17 +725,19 @@ async function renderDrawer() {
   if (S.key !== ACTIVE) return;
   dw().dataset.key = S.key;
   const src = (CUR.newsIds || []).map(id => M.findItem(id)).filter(Boolean);
-  const ctxOpen = CTX_OPEN === null ? matchMedia('(min-width: 821px)').matches : CTX_OPEN;
+  const compact = compactDrawer();
+  const ctxOpen = CTX_OPEN === null ? !compact : CTX_OPEN;
   dw().innerHTML = `<div class="dw-h"><h3>学习 Agent</h3><span class="aitag" title="你正在和 AI 交流，回答由模型生成">AI</span><span class="fnt small dw-ti">${esc(CUR.title)}</span>
       <button class="x mn" data-act="agent-min" aria-label="收小" title="收小，只留标题栏">–</button><button class="x" data-act="agent-close" aria-label="收起">×</button></div>${tabs}
-    <details class="dctx"${ctxOpen ? ' open' : ''}><summary>上下文<em>${pills.length}${src.length ? ` · 原文 ${src.length}` : ''}</em></summary>
+    <details class="dctx agent-context"${ctxOpen ? ' open' : ''}><summary>上下文<em>${pills.length}${src.length ? ` · 原文 ${src.length}` : ''}</em></summary>
     ${src.length ? `<div class="dsrc">${src.map((n, i) => `<a href="${esc(n.u)}" target="_blank" rel="noopener" data-act="rd-link" data-t="${esc(n.t)}" data-src="${esc(n.src || '')}" title="先在面板里看摘要，再决定读不读原文：${esc(n.u)}">${src.length > 1 ? `【${i + 1}】` : '原文：'}${esc(n.t.slice(0, 60))} ↗</a>`).join('')}</div>` : ''}
-    <div class="mem">它会看到：${pills.map(x => `<span>${esc(x)}</span>`).join('')}<button class="btn sm gh" data-act="agent-export" title="把这次的背景整理给 ChatGPT、Claude Code、v0 等工具用">导出</button><button class="btn sm gh" data-act="agent-new" title="把这段对话整理成纪要，然后开始新话题"${MSGS.length && !busy ? '' : ' disabled'}>新话题</button></div></details>
+    <div class="mem">它会看到：${pills.map(x => `<span>${esc(x)}</span>`).join('')}<button class="btn sm gh" data-act="agent-export" title="把这次的背景整理给 ChatGPT、Claude Code、v0 等工具用">导出</button><button class="btn sm gh" data-act="agent-new" title="把这段对话整理成纪要，然后开始新话题"${MSGS.length && !busy ? '' : ' disabled'}>新话题</button></div>
+    ${compact ? screenConsultHtml() : ''}</details>
     <div class="msgs" id="msgs" aria-live="polite">${ready ? '' : `<div class="ai"><p>${esc(block)}。</p><p><a class="btn sm acc" href="#/settings" data-act="agent-close">去设置</a></p></div>`}
       ${CUR.first && !MSGS.length ? `<div class="ai md">${md(CUR.first)}</div>` : ''}
       ${MSGS.map(msgHtml).join('')}${busy && !note ? `<div class="ai" id="live"><div class="md${S.live ? '' : ' fnt'}">${S.live ? liveMd(S.live) : '思考中…'}</div></div>` : ''}${note ? `<div class="tool">${esc(note)}</div>` : ''}</div>
-    ${busy ? '' : nextHtml(S)}
-    ${screenConsultHtml()}
+    ${compact || busy ? '' : nextHtml(S)}
+    ${compact ? '' : screenConsultHtml()}
     <form class="inb" id="agentForm">${ATT.length ? `<div class="att">${ATT.map((x, i) => `<span class="attc" title="${esc(x.u || '')}">${x.quote ? '“' + esc(x.quote.slice(0, 24)) + '…”' : esc(x.t.slice(0, 40))}<button type="button" data-act="att-rm" data-i="${i}" aria-label="移除">×</button></span>`).join('')}</div>` : ''}
       ${MEDIA.length ? `<div class="att media">${MEDIA.map((x, i) => `<span class="attc" title="${esc(x.name)}"><img src="${esc(x.data)}" alt="附图 ${i + 1}"><button type="button" data-act="media-rm" data-i="${i}" aria-label="移除图片">×</button></span>`).join('')}</div>` : ''}
       <div class="inb-tools"><label class="btn sm gh${imageCap.ok ? '' : ' dis'}" for="agentImg" aria-label="添加图片（试验阶段按能力启用）"${imageCap.ok ? '' : ' aria-disabled="true"'}>附件</label><input id="agentImg" type="file" accept="image/*" hidden></div>
@@ -781,7 +786,7 @@ async function renderDrawer() {
   void refreshToolCap();
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#agentForm').requestSubmit(); } });
   $('#agentForm').addEventListener('submit', e => { e.preventDefault(); const T = A(); if (!T) return; if (voice.busy && !T.busy) { toast('请先结束或取消语音处理'); return; } if (T.busy) { T.ctl && T.ctl.abort(); return; } const v = ta.value.trim(); if (v || ATT.length || MEDIA.length || $('#screenInclude')?.checked) { send(T, v); } });
-  if (ready && matchMedia('(min-width: 821px)').matches) setTimeout(() => ta.focus(), 30);
+  if (ready && !compact) setTimeout(() => ta.focus(), 30);
 }
 const liveMd = t => md(t.replace(/```next[\s\S]*?(```|$)/g, '').replace(/```[\s\S]*?(```|$)/g, '\n（正在生成方案…）\n'));
 

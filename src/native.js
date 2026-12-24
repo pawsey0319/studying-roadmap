@@ -23,6 +23,9 @@ export async function saveFile(name, text, mime = 'text/plain') {
 function externalLinks() {
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    // main 静态导入的阅读器在 initNative 前已注册捕获监听。
+    // 已由站内接管的点击继续冒泡，不再额外唤起系统浏览器。
+    if (e.defaultPrevented) return;
     const u = a.href; if (!/^https?:\/\//.test(u) || new URL(u).host === location.host) return;
     e.preventDefault();
     const b = plugin('Browser'); if (b) b.open({ url: u }); else window.open(u, '_system');

@@ -84,6 +84,37 @@ test('R11 rd-link 的普通左键在捕获阶段就被 preventDefault（冒泡�
   }
 });
 
+test('R11-M 安卓外链桥尊重阅读器接管，只有主动读原文或普通外链唤起一次浏览器', async t => {
+  const h = await load();
+  const opened = [];
+  const calls = [];
+  const prev = ['window', 'document', 'location'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => {
+    for (const [k, desc] of prev) {
+      if (desc) Object.defineProperty(globalThis, k, desc);
+      else delete globalThis[k];
+    }
+  });
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { Browser: { open: ({ url }) => opened.push(url) } } } };
+  globalThis.location = { host: 'localhost' };
+  globalThis.document = {
+    documentElement: { classList: { add() {} } },
+    addEventListener(type, fn, capture) { if (type === 'click' && capture) calls.push(fn); }
+  };
+  const { initNative } = await import('../src/native.js');
+  initNative();
+  assert.equal(calls.length, 1);
+  for (const act of [...GUARDED, 'rd-source', 'external']) {
+    const a = anchor(act); a.href = FOUND.u;
+    const e = click();
+    h.fireClick(a, e);
+    e.target = { closest: sel => sel === 'a[href]' ? a : null };
+    calls[0](e);
+    assert.equal(e.defaultPrevented, true);
+    assert.deepEqual(opened.splice(0), GUARDED.includes(act) ? [] : [FOUND.u], act);
+  }
+});
+
 test('R11 rd-source 的点击在捕获阶段完全不被碰', async () => {
   const h = await load();
   const e = click();
