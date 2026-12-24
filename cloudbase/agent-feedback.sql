@@ -74,8 +74,27 @@ create table if not exists public.agent_feedback (
   created_at timestamptz not null default clock_timestamp(),
   reviewed_by varchar(64),
   reviewed_at timestamptz,
+  aggregate_consent boolean not null default false,
+  aggregate_consented_at timestamptz,
   primary key (owner_id, id),
   unique (id)
+);
+alter table public.agent_feedback
+  add column if not exists aggregate_consent boolean not null default false,
+  add column if not exists aggregate_consented_at timestamptz;
+create table if not exists public.agent_dashboard_control (
+  singleton boolean primary key default true check (singleton),
+  dashboard_enabled boolean not null default false,
+  activity_enabled_from date,
+  updated_at timestamptz not null default clock_timestamp()
+);
+alter table public.agent_dashboard_control add column if not exists usage_enabled boolean not null default false;
+insert into public.agent_dashboard_control(singleton) values (true) on conflict (singleton) do nothing;
+create table if not exists public.agent_daily_activity (
+  user_id varchar(64) not null,
+  day date not null,
+  page text not null check (page in ('home','learning','news','sessions','settings','community','other')),
+  primary key (user_id,day,page)
 );
 create table if not exists public.agent_release_candidates (
   id text primary key,
@@ -99,8 +118,11 @@ alter table public.agent_feedback_admins enable row level security;
 alter table public.agent_feedback enable row level security;
 alter table public.agent_release_candidates enable row level security;
 alter table public.agent_release_audit enable row level security;
+alter table public.agent_dashboard_control enable row level security;
+alter table public.agent_daily_activity enable row level security;
 revoke all on public.agent_feedback_admins, public.agent_feedback,
-  public.agent_release_candidates, public.agent_release_audit from public, anon, authenticated;
+  public.agent_release_candidates, public.agent_release_audit, public.agent_dashboard_control,
+  public.agent_daily_activity from public, anon, authenticated;
 revoke all on sequence public.agent_release_audit_id_seq from public, anon, authenticated;
 
 create or replace function agent_feedback_private.require_user() returns varchar
@@ -119,6 +141,48 @@ begin
     raise exception 'ADMIN_REQUIRED';
   end if;
   return u;
+end $$;
+create or replace function agent_feedback_private.require_dashboard() returns void
+language plpgsql set search_path = pg_catalog as $$
+begin
+  if not coalesce((select dashboard_enabled from public.agent_dashboard_control where singleton), false) then
+    raise exception 'ADMIN_DASHBOARD_DISABLED';
+  end if;
+end $$;
+create or replace function public.agent_activity_record(p_page text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog as $$
+declare u varchar(64) := agent_feedback_private.require_user(); page_key text := case when p_page in ('home','learning','news','sessions','settings','community') then p_page else 'other' end;
+begin
+  perform agent_feedback_private.require_dashboard();
+  if (select activity_enabled_from from public.agent_dashboard_control where singleton) is null
+    or (now() at time zone 'Asia/Shanghai')::date < (select activity_enabled_from from public.agent_dashboard_control where singleton) then
+    raise exception 'ACTIVITY_DISABLED';
+  end if;
+  insert into public.agent_daily_activity(user_id,day,page)
+    values (u,(now() at time zone 'Asia/Shanghai')::date,page_key) on conflict do nothing;
+  return jsonb_build_object('recorded',true);
+end $$;
+create or replace function public.agent_admin_activity(p_days integer default 30) returns jsonb
+language plpgsql security definer set search_path = pg_catalog as $$
+declare u varchar(64) := agent_feedback_private.require_admin(); start_day date; today date := (now() at time zone 'Asia/Shanghai')::date; result jsonb;
+begin
+  perform agent_feedback_private.require_dashboard();
+  if p_days is null or p_days < 1 or p_days > 90 then raise exception 'INVALID_WINDOW'; end if;
+  start_day := greatest(today - (p_days - 1), coalesce((select activity_enabled_from from public.agent_dashboard_control where singleton), today + 1));
+  if start_day > today then result := '[]'::jsonb;
+  else
+    select coalesce(jsonb_agg(jsonb_build_object('day',d.day::date,'active',coalesce(a.active,0),'byPage',coalesce(p.by_page,'{}'::jsonb)) order by d.day),'[]'::jsonb)
+      into result
+    from generate_series(start_day,today,interval '1 day') as d(day)
+    left join (select day,count(distinct user_id)::bigint active from public.agent_daily_activity
+      where day between start_day and today group by day) a on a.day = d.day::date
+    left join (select day,jsonb_object_agg(page,page_count) by_page from (
+        select day,page,count(distinct user_id)::bigint page_count from public.agent_daily_activity
+        where day between start_day and today group by day,page
+      ) page_rows group by day) p on p.day = d.day::date;
+  end if;
+  return jsonb_build_object('rows',result,'coverageStart',nullif((select activity_enabled_from from public.agent_dashboard_control where singleton),null),'windowDays',p_days,
+    'note','服务端认证 UID 日级去重，只返回日期和汇总；未登录不记录');
 end $$;
 create or replace function public.agent_feedback_access() returns boolean
 language plpgsql security definer set search_path = pg_catalog as $$
@@ -193,15 +257,29 @@ begin
   end loop;
 end $$;
 
-create or replace function public.agent_feedback_submit(p_payload jsonb) returns jsonb
+create or replace function public.agent_feedback_submit(p_payload jsonb, p_aggregate_consent boolean) returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_user();
 begin
   perform agent_feedback_private.validate_payload(p_payload);
+  if coalesce(p_aggregate_consent,false) then
+    perform agent_feedback_private.require_dashboard();
+    if not (p_payload->'fields' ? 'rating') or not (p_payload->'fields' ? 'reason')
+      or p_payload#>>'{material,rating}' not in ('up','down')
+      or p_payload#>>'{material,reason}' not in ('事实错误','忽略材料','引用错误','其他') then
+      raise exception 'AGGREGATE_FIELDS_REQUIRED';
+    end if;
+  end if;
   -- Plain INSERT, not upsert: an old/in-flight submit cannot overwrite existing consent.
-  insert into public.agent_feedback(owner_id,id,payload) values (u,p_payload->>'id',p_payload);
+  insert into public.agent_feedback(owner_id,id,payload,aggregate_consent,aggregate_consented_at)
+    values (u,p_payload->>'id',p_payload,coalesce(p_aggregate_consent,false),
+      case when coalesce(p_aggregate_consent,false) then clock_timestamp() else null end);
   return jsonb_build_object('id',p_payload->>'id','status','submitted');
 end $$;
+create or replace function public.agent_feedback_submit(p_payload jsonb) returns jsonb
+language sql security definer set search_path = pg_catalog as $$
+  select public.agent_feedback_submit(p_payload,false)
+$$;
 create or replace function public.agent_feedback_list() returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_user(); result jsonb;
@@ -219,6 +297,15 @@ begin
   if not found then raise exception 'FEEDBACK_NOT_FOUND'; end if;
   return jsonb_build_object('id',p_id,'deleted',true);
 end $$;
+create or replace function public.agent_feedback_revoke_aggregate(p_id text) returns jsonb
+language plpgsql security definer set search_path = pg_catalog as $$
+declare u varchar(64) := agent_feedback_private.require_user();
+begin
+  update public.agent_feedback set aggregate_consent = false, aggregate_consented_at = null
+    where id = p_id and owner_id = u;
+  if not found then raise exception 'FEEDBACK_NOT_FOUND'; end if;
+  return jsonb_build_object('id',p_id,'aggregateConsent',false);
+end $$;
 create or replace function public.agent_feedback_admin_list() returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
 declare u varchar(64) := agent_feedback_private.require_admin(); result jsonb;
@@ -234,6 +321,58 @@ begin
   update public.agent_feedback set status = p_status, reviewed_by = u, reviewed_at = clock_timestamp() where id = p_id;
   if not found then raise exception 'FEEDBACK_NOT_FOUND'; end if;
   return jsonb_build_object('id',p_id,'status',p_status);
+end $$;
+create or replace function public.agent_admin_usage(p_days integer default 30) returns jsonb
+language plpgsql security definer set search_path = pg_catalog as $$
+declare u varchar(64) := agent_feedback_private.require_admin(); result jsonb;
+begin
+  if (select usage_enabled from public.agent_dashboard_control where singleton) is not true then
+    raise exception 'ADMIN_USAGE_DISABLED';
+  end if;
+  if p_days is null or p_days < 1 or p_days > 90 then raise exception 'INVALID_WINDOW'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('day',day,'feat',feat,'calls',calls,'tin',tin,'tout',tout,'cost_micro',cost_micro)
+    order by day,feat),'[]'::jsonb) into result
+  from (select day,feat,sum(calls)::bigint calls,sum(tin)::bigint tin,sum(tout)::bigint tout,sum(cost_micro)::bigint cost_micro
+    from public.ai_usage where day >= (now() at time zone 'Asia/Shanghai')::date - (p_days - 1)
+      and day <= (now() at time zone 'Asia/Shanghai')::date group by day,feat) q;
+  return jsonb_build_object('rows',result,'source','public.ai_usage','windowDays',p_days,
+    'note','日级功能级记账聚合；不含 BYOK/本机模型，不代表供应商账单或成功请求');
+end $$;
+create or replace function public.agent_feedback_brief(p_days integer default 30) returns jsonb
+language plpgsql security definer set search_path = pg_catalog as $$
+declare u varchar(64) := agent_feedback_private.require_admin(); up_count bigint; down_count bigint; n bigint; category_counts jsonb;
+begin
+  perform agent_feedback_private.require_dashboard();
+  if p_days is null or p_days < 1 or p_days > 90 then raise exception 'INVALID_WINDOW'; end if;
+  -- Only new explicit aggregate consent is eligible. Never return IDs, owners, notes, excerpts or titles.
+  select count(*) filter (where payload#>>'{material,rating}'='up'),
+         count(*) filter (where payload#>>'{material,rating}'='down'), count(*)
+    into up_count,down_count,n
+  from public.agent_feedback where aggregate_consent is true and status <> 'rejected'
+    and created_at >= ((now() at time zone 'Asia/Shanghai')::date - (p_days - 1))::timestamp at time zone 'Asia/Shanghai'
+    and created_at < ((now() at time zone 'Asia/Shanghai')::date + 1)::timestamp at time zone 'Asia/Shanghai'
+    and payload#>>'{material,rating}' in ('up','down')
+    and payload#>>'{material,reason}' in ('事实错误','忽略材料','引用错误','其他');
+  if n = 0 then return jsonb_build_object('brief',null,'samples',0,'windowDays',p_days,
+    'note','没有符合条件且仍有效的独立汇总授权反馈'); end if;
+  select coalesce(jsonb_object_agg(reason,jsonb_build_object('up',up,'down',down,'samples',up+down)),'{}'::jsonb)
+    into category_counts from (
+      select payload#>>'{material,reason}' reason,
+        count(*) filter (where payload#>>'{material,rating}'='up')::bigint up,
+        count(*) filter (where payload#>>'{material,rating}'='down')::bigint down
+      from public.agent_feedback where aggregate_consent is true and status <> 'rejected'
+        and created_at >= ((now() at time zone 'Asia/Shanghai')::date - (p_days - 1))::timestamp at time zone 'Asia/Shanghai'
+        and created_at < ((now() at time zone 'Asia/Shanghai')::date + 1)::timestamp at time zone 'Asia/Shanghai'
+        and payload#>>'{material,rating}' in ('up','down')
+        and payload#>>'{material,reason}' in ('事实错误','忽略材料','引用错误','其他')
+      group by payload#>>'{material,reason}'
+    ) category_rows;
+  return jsonb_build_object('brief',jsonb_build_object('samples',n,'up',up_count,'down',down_count,
+    'categories',category_counts,
+    'suggestion',case when down_count >= up_count then '建议优先人工复核负向反馈覆盖的功能与最近变更，再决定是否调整。'
+      else '当前正向反馈较多；建议继续观察，并抽查负向反馈对应场景。' end,
+    'caveat','这是已授权反馈样本的描述性汇总，不代表全站用户比例，也不是因果结论。'),
+    'samples',n,'windowDays',p_days,'note','仅汇总反馈；不含身份、自由文本、来源标题或用户映射');
 end $$;
 create or replace function public.agent_release_list() returns jsonb
 language plpgsql security definer set search_path = pg_catalog as $$
@@ -318,8 +457,14 @@ revoke all on function public.agent_feedback_submit(jsonb), public.agent_feedbac
   public.agent_feedback_delete(text), public.agent_feedback_admin_list(), public.agent_feedback_review(text,text),
   public.agent_release_list(), public.agent_release_candidate(jsonb), public.agent_release_advance(text,text,jsonb)
   from public, anon, authenticated;
+revoke all on function public.agent_feedback_submit(jsonb,boolean), public.agent_feedback_revoke_aggregate(text),
+  public.agent_admin_usage(integer), public.agent_feedback_brief(integer), public.agent_activity_record(text),
+  public.agent_admin_activity(integer) from public, anon, authenticated;
 grant execute on function public.agent_feedback_submit(jsonb), public.agent_feedback_list(),
   public.agent_feedback_delete(text), public.agent_feedback_admin_list(), public.agent_feedback_review(text,text),
   public.agent_release_list(), public.agent_release_candidate(jsonb), public.agent_release_advance(text,text,jsonb)
   to authenticated;
+grant execute on function public.agent_feedback_submit(jsonb,boolean), public.agent_feedback_revoke_aggregate(text),
+  public.agent_admin_usage(integer), public.agent_feedback_brief(integer), public.agent_activity_record(text),
+  public.agent_admin_activity(integer) to authenticated;
 commit;

@@ -6,17 +6,20 @@ import { createQualityPreview, authorizeQualityFeedback } from '../src/core/lear
 import { createReleaseCandidate } from '../src/core/agent-release.js';
 const sql = readFileSync(new URL('../cloudbase/agent-feedback.sql', import.meta.url), 'utf8');
 const client = readFileSync(new URL('../src/ai/feedback-client.js', import.meta.url), 'utf8');
-const functions = [...sql.matchAll(/create or replace function ([\w.]+)\(([^)]*)\)([\s\S]*?)end \$\$;/g)];
+const functions = [...sql.matchAll(/create or replace function ([\w.]+)\(([^)]*)\)([\s\S]*?)\$\$;/g)];
 const body = name => { const f = functions.find(f => f[1] === `public.${name}`); assert.ok(f, name); return f[3]; };
 const signatures = {
   agent_feedback_access: '',
-  agent_feedback_submit: 'p_payload jsonb', agent_feedback_list: '', agent_feedback_delete: 'p_id text',
+  agent_feedback_submit: 'p_payload jsonb, p_aggregate_consent boolean', agent_feedback_list: '', agent_feedback_delete: 'p_id text',
+  agent_feedback_revoke_aggregate: 'p_id text', agent_admin_usage: 'p_days integer default 30', agent_feedback_brief: 'p_days integer default 30',
+  agent_activity_record: 'p_page text', agent_admin_activity: 'p_days integer default 30',
   agent_feedback_admin_list: '', agent_feedback_review: 'p_id text, p_status text',
   agent_release_list: '', agent_release_candidate: 'p_candidate jsonb',
   agent_release_advance: 'p_id text, p_action text, p_options jsonb'
 };
-test('all nine client RPCs have exact SQL argument names and hardened definer boundary', () => {
-  assert.deepEqual([...client.matchAll(/rpc\('(\w+)'/g)].map(m => m[1]).sort(), Object.keys(signatures).sort());
+test('all fourteen client RPCs have exact SQL argument names and hardened definer boundary', () => {
+  assert.deepEqual([...client.matchAll(/rpc\('(\w+)'/g)].map(m => m[1]).filter((name, i, all) => all.indexOf(name) === i).sort(), Object.keys(signatures).sort());
+  assert.match(sql, /create or replace function public\.agent_feedback_submit\(p_payload jsonb\) returns jsonb[\s\S]*?select public\.agent_feedback_submit\(p_payload,false\)/);
   for (const [name, args] of Object.entries(signatures)) {
     const f = functions.find(f => f[1] === `public.${name}`);
     assert.equal(f?.[2], args);
@@ -30,11 +33,14 @@ test('private RLS tables and identity sequence have no direct client privileges'
   for (const table of ['agent_feedback_admins','agent_feedback','agent_release_candidates','agent_release_audit']) {
     assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security;`));
   }
-  assert.match(sql, /revoke all on public\.agent_feedback_admins, public\.agent_feedback,\s*public\.agent_release_candidates, public\.agent_release_audit from public, anon, authenticated;/);
+  assert.match(sql, /revoke all on public\.agent_feedback_admins, public\.agent_feedback,\s*public\.agent_release_candidates, public\.agent_release_audit, public\.agent_dashboard_control,\s*public\.agent_daily_activity from public, anon, authenticated;/);
   assert.match(sql, /revoke all on sequence public\.agent_release_audit_id_seq from public, anon, authenticated/);
+  assert.match(sql, /agent_dashboard_control[\s\S]*dashboard_enabled boolean not null default false/);
+  assert.match(sql, /agent_daily_activity[\s\S]*primary key \(user_id,day,page\)/);
   assert.doesNotMatch(sql, /create policy|grant\s+(?:all|insert|update|delete|select|usage)/i);
   assert.match(sql, /revoke all on all functions in schema agent_feedback_private from public, anon, authenticated/);
   assert.match(sql, /grant execute on function[\s\S]*to authenticated;/);
+  assert.match(sql, /agent_activity_record\(text\)[\s\S]*to authenticated;/);
   assert.match(sql, /revoke all on function[\s\S]*from public, anon, authenticated;/);
 });
 test('every sensitive read/write checks ownership or SQL-only administrator membership', () => {

@@ -13,9 +13,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const source = await readFile(new URL('../src/ui/learning-sessions.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../src/css/sessions.css', import.meta.url), 'utf8');
 
-/* 改前（HEAD 版）已有的 data-act 全集：一个都不能少，也不允许悄悄新增。 */
+/* 既有 data-act 全集必须保留；此版本唯一新增项是用户主动撤回统计同意。 */
 const ACT_BASELINE = [
-  'ls-admin', 'ls-admin-action', 'ls-approve', 'ls-canary', 'ls-candidate-submit', 'ls-delete',
+  'ls-admin', 'ls-admin-action', 'ls-aggregate-revoke', 'ls-approve', 'ls-canary', 'ls-candidate-submit', 'ls-delete',
   'ls-evaluate', 'ls-feedback', 'ls-feedback-cancel', 'ls-feedback-review', 'ls-personal-save',
   'ls-preview', 'ls-release', 'ls-resume', 'ls-rollback', 'ls-select', 'ls-submit', 'ls-submitted',
   'ls-submitted-delete'

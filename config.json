@@ -1,6 +1,8 @@
 {
   "backend": "cloudbase",
   "agentFeedbackEnabled": true,
+  "adminUsageV1": true,
+  "adminDashboardV1": false,
  "aiFunction": "lh-ai",
  "aiUrl": "https://studyingloop-d4gve2bc779a7d0ea-1396624416.ap-shanghai.app.tcloudbase.com/lh-ai",
  "cloudbaseEnv": "studyingloop-d4gve2bc779a7d0ea",

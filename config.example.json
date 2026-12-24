@@ -3,5 +3,7 @@
  "cloudbaseEnv": "腾讯云开发环境 ID",
  "cloudbaseKey": "Publishable Key（公开的，可以提交）",
  "supabaseUrl": "https://你的项目ID.supabase.co（备用）",
- "supabaseAnonKey": "Supabase publishable key（备用）"
+ "supabaseAnonKey": "Supabase publishable key（备用）",
+ "adminUsageV1": false,
+ "adminDashboardV1": false
 }

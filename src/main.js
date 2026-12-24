@@ -5,7 +5,7 @@ import * as M from './model.js';
 import * as store from './store/index.js';
 import * as gist from './store/gist.js';
 import * as cloud from './store/cloud.js';
-import { setupFeedback, canReviewFeedback } from './ai/feedback-client.js';
+import { setupFeedback, canReviewFeedback, recordActivePage } from './ai/feedback-client.js';
 import { initNative, isNative, scheduleReminder } from './native.js';
 import { checkUpdate } from './update.js';
 import { initI18n, isEn, setLang } from './i18n.js';
@@ -184,6 +184,11 @@ async function render(opts = {}) {
   addBoardButtons($('#view'));
   renderNav(page, seg);
   after();
+  // 仅在用户已登录且服务器/隐私开关显式启用时上报固定页面类别，不传 URL 或内容。
+  const activityPage = ({ home: 'home', t: 'learning', r: 'learning', notes: 'learning', sessions: 'sessions',
+    biz: 'community', later: 'learning', library: 'learning', public: 'news', search: 'news', method: 'learning',
+    suggestions: 'learning', import: 'learning', settings: 'settings', me: 'other', more: 'other', channels: 'other' })[page];
+  if (activityPage && cloud.signedIn() && !document.hidden && navigator.onLine) void recordActivePage(activityPage);
   pickBar();
   if (opts.keepScroll) scrollTo(0, y); else if (!q.s) scrollTo(0, 0);
 }
